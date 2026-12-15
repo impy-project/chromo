@@ -341,6 +341,32 @@ class SIBYLLRun(MCRun):
             return float(sigma[0])
         return float(sigma)
 
+    def sigma_inel_nuc_air(self, kin=None):
+        """Nucleus-air cross section of SIBYLL's own table in mb (``SIGNUC_INI``).
+
+        Production plus quasi-elastic: ``SIBNUC`` generates both kinds of events, so
+        this is the cross section that goes with the generated nucleus-air events.
+
+        Parameters
+        ----------
+        kin : EventKinematics, optional
+            Kinematics with a nuclear projectile (2 <= A <= 56); the target is
+            ignored. Default: the current kinematics.
+
+        Returns
+        -------
+        float
+            Production + quasi-elastic cross section in mb.
+        """
+        kin = self.kinematics if kin is None else kin
+        a = kin.p1.A if is_real_nucleus(kin.p1) else 1
+        if not 2 <= a <= 56:
+            msg = f"{self.label} tabulates nucleus-air cross sections for 2 <= A <= 56"
+            raise ValueError(msg)
+        # the routine takes TeV per nucleon and uses s = 1876 GeV^2 * E0
+        self._lib.signuc_ini(a, kin.ecm**2 / 1.876e3)
+        return float(self._lib.clennn.ssignuc[a - 1])
+
     def sigma_inel_air(self):
         """Hadron-air production cross section for the current setup in mb.
 
