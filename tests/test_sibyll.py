@@ -9,6 +9,7 @@ from chromo.kinematics import (
     CompositeTarget,
     EventFrame,
     EventKinematicsWithRestframe,
+    FixedTarget,
 )
 from chromo.util import get_all_models
 
@@ -355,3 +356,22 @@ def test_generic_frame_matches_cms():
         # mass shell is preserved
         inv_mass2 = fs_g.en**2 - fs_g.px**2 - fs_g.py**2 - fs_g.pz**2
         assert_allclose(inv_mass2, fs_g.m**2, atol=0.005)
+
+
+def run_quasielastic_fraction():
+    from chromo.models import Sibyll23e
+
+    kin = FixedTarget(2.5e7 * GeV, (4, 2), "N")
+    m = Sibyll23e(kin, seed=1)
+    n = 3000
+    n_qe = sum(m._lib.cnucms.ni == 0 for _ in m(n))
+    c = m.cross_section()
+    return m.sigma_inel_nuc_air(), c.prod, c.quasielastic, n_qe / n
+
+
+def test_sigma_inel_nuc_air():
+    sigma, prod, qe, f_qe = run_in_separate_process(run_quasielastic_fraction)
+    # SIGNUC table at sqrt(s) = 6.8 TeV, includes the quasi-elastic part
+    assert_allclose(sigma, prod + qe, rtol=0.06)
+    # SIBNUC generates quasi-elastic events, so this cross section goes with its events
+    assert_allclose(f_qe, qe / (prod + qe), atol=0.03)
