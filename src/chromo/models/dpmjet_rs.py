@@ -1,4 +1,4 @@
-"""DPMJET-rs: DPMJET-III / PHOJET physics written anew in Rust.
+"""DPMJET-rs: the DPMJET-III / PHOJET model written anew in Rust.
 
 The generator lives in the DPMJET-rs project (crate ``dpm``), which
 installs the Python module ``_dpmjet_rs`` (``tools/install_python.sh``
@@ -64,7 +64,7 @@ class DpmjetRSEvent(MCEvent):
 
 
 class DpmjetRS(MCRun):
-    """DPMJET-III / PHOJET (DPMJET 19.4 physics) written anew in Rust.
+    """DPMJET-III / PHOJET written anew in Rust.
 
     Hadron-hadron, hadron-nucleus and nucleus-nucleus collisions in the Dual
     Parton Model: two-channel eikonal with soft and hard pomerons,
@@ -72,37 +72,53 @@ class DpmjetRS(MCRun):
     Lund string fragmentation with PYTHIA 6.4 physics, PYTHIA's decays of
     unstable hadrons before the formation-zone intranuclear cascade (as
     DPMJET, following ``set_stable``), the cascade and the nuclear
-    potential. Below 4-6 GeV/c hadron projectiles make their first
-    collision with HADRES, a low-energy hadron-nucleon model (resonances,
-    two-body channels, strings), and cascade with it. Validated statistically
-    against DPMJET 19.4 above that window. Photon beams
+    potential. At low energy hadron projectiles make their first collision
+    with HADRES, a hadron-nucleon model (resonances, two-body channels,
+    strings), and cascade with it. Photon beams
     and the evaporation of residual nuclei are not implemented: residual
     nuclei carry the baryon number and charge the hadrons do not. Decays
     of charm and bottom hadrons are left to chromo's decay handler. Uses
     the module ``_dpmjet_rs`` of the DPMJET-rs project, with its own random
     generator seeded from chromo's; tables are built at the first event of
-    a beam pair at a new highest energy (about a second) and kept.
+    a beam pair at a new highest energy (a few seconds) and kept.
+
+    Parameters
+    ----------
+    evt_kin : EventKinematics
+        Beams and energy.
+    seed : int, optional
+        Seed of the random generator.
+    tune : str, optional
+        ``"k1"`` (default): added physics and parameters fitted to
+        accelerator data. It generates quasi-elastic events of hadrons on
+        nuclei, so its events belong to ``cross_section().inelastic``
+        (production plus quasi-elastic). ``"dpmjet"``: the parameters of
+        DPMJET-III 19.4, without quasi-elastic events; its events on nuclei
+        belong to ``cross_section().prod``. It follows the Fortran for
+        hadron-hadron collisions; on nuclei HADRES replaces HADRIN and
+        gives more slow nucleons.
     """
 
     _name = "DPMJET-rs"
-    _version = "19.4-rs.4"
+    _version = "27.0"
     _library_name = "_dpmjet_rs"
     _event_class = DpmjetRSEvent
     _frame = EventFrame.CENTER_OF_MASS
     _projectiles = _hadrons | Nuclei(a_max=280)
     _targets = Nuclei()
-    # hadron projectiles below p_lab = 4-6 GeV/c take the HADRES path
-    # (one collision of the low-energy hadron-nucleon model HADRES, then the
-    # cascade with it; DPMJET's HADRIN regime written anew); nucleus
+    # hadron projectiles take the HADRES path below p_lab = 4 GeV/c and
+    # share it with the DPM up to 20 GeV/c (k1) or 6 GeV/c (dpmjet); nucleus
     # projectiles keep the DPM path there
     _ecm_min = 2 * GeV
     _restartable = True
     _restore_beam_and_history = False
     randomize_azimuth = True
 
-    def __init__(self, evt_kin, *, seed=None):
+    def __init__(self, evt_kin, *, seed=None, tune="k1"):
         super().__init__(seed)
-        self._lib = self._lib.Generator(int(self._rng.integers(0, 2**63 - 1)))
+        self._lib = self._lib.Generator(
+            int(self._rng.integers(0, 2**63 - 1)), tune=tune
+        )
         self.kinematics = evt_kin
         self._set_final_state_particles()
         self._activate_decay_handler(
@@ -132,8 +148,8 @@ class DpmjetRS(MCRun):
         kin = self.kinematics if kin is None else kin
         xs = self._lib.cross_section(_beam(kin.p1), _beam(kin.p2), kin.ecm)
         if "prod" in xs:
-            # with quasi-elastic events (tune nucleus.quasi_elastic > 0) the
-            # generated events are production plus quasi-elastic
+            # with quasi-elastic events (nucleus.quasi_elastic > 0, as in
+            # k1) the generated events are production plus quasi-elastic
             return CrossSectionData(
                 prod=xs["prod"],
                 quasielastic=xs.get("quasi_elastic", np.nan),

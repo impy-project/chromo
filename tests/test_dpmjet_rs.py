@@ -7,6 +7,8 @@ from .util import baryon_number, charge_number
 
 pytest.importorskip("_dpmjet_rs", reason="DPMJET-rs is not installed")
 
+import _dpmjet_rs
+
 from chromo.models._extra_models import DpmjetRS
 
 
@@ -83,3 +85,23 @@ def test_direct_set_stable_reaches_decay_handler():
         m._set_stable(pid, True)
     pids = np.concatenate([ev.final_state().pid for ev in m(300)])
     assert np.isin(np.abs(pids), [411, 421]).any()
+
+
+def test_version_is_that_of_the_library():
+    # stored events are labelled with the version of the class
+    assert DpmjetRS._version == _dpmjet_rs.VERSION
+
+
+def test_tunes():
+    kin = CenterOfMass(17.3, "p", (12, 6))
+    k1 = DpmjetRS(kin, seed=1)
+    old = DpmjetRS(kin, seed=1, tune="dpmjet")
+    assert k1._lib.params() == _dpmjet_rs.get_params("k1")
+    assert old._lib.params() == _dpmjet_rs.get_params("dpmjet")
+    # events of k1 include quasi-elastic ones, those of dpmjet do not
+    cs = k1.cross_section()
+    assert cs.quasielastic > 0
+    assert cs.inelastic == pytest.approx(cs.prod + cs.quasielastic)
+    assert np.isnan(old.cross_section().inelastic)
+    with pytest.raises(ValueError):
+        DpmjetRS(kin, seed=1, tune="unknown")
