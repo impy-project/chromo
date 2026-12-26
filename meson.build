@@ -131,7 +131,7 @@ models = {
                   'patch':[f/'sibyll/sibyll2.3e.f',f/'sibyll/sibyll2.3e-chromo.patch'],
                   'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
   '_sib23e_star':{ 'src':[f/'sibyll/sibyll_init.f'],
-                   'patch':[f/'sibyll/sibyll2.3e-star.f',f/'sibyll/sibyll2.3e-chromo.patch'],
+                   'patch':[f/'sibyll/sibyll2.3e-star.f',f/'sibyll/sibyll2.3e-star-chromo.patch'],
                    'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
   '_sib23e_original':{ 'src':[f/'sibyll/sibyll2.3e.f',f/'sibyll/sibyll_init.f'],
                        'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
