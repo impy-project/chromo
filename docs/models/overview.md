@@ -1,6 +1,6 @@
 # Model Overview
 
-chromo wraps 9 model families with 26 model classes. This page summarizes the capabilities and limitations of each.
+chromo wraps 9 model families with 28 model classes. This page summarizes the capabilities and limitations of each.
 
 !!! note "Citing models"
     chromo only provides a Python interface. The physics models themselves are developed independently. When using a model in public work, always cite the original authors. See [Citation](../citation.md).
@@ -12,9 +12,11 @@ chromo wraps 9 model families with 26 model classes. This page summarizes the ca
 | `Sibyll21` | SIBYLL | h | N, A (A<=20) | 10 GeV | all | Legacy |
 | `Sibyll23c` | SIBYLL | h | N, A (A<=20) | 10 GeV | all | |
 | `Sibyll23d` | SIBYLL | h | N, A (A<=20) | 10 GeV | all | Recommended |
-| `Sibyll23e` | SIBYLL | h | N, A (A<=20) | 10 GeV | all | Latest tune |
+| `Sibyll23e` | SIBYLL | h | N, A (A<=20) | 10 GeV | all | Latest tune, with [bug fixes](sibyll-variants.md) |
+| `Sibyll23eOriginal` | SIBYLL | h | N, A (A<=20) | 10 GeV | all | 2.3e as released |
 | `Sibyll23dStarMixed` | SIBYLL | h, A (A<=56) | N, A (A<=20) | 10 GeV | all | Nuclear proj |
-| `Sibyll23eStarMixed` | SIBYLL | h, A (A<=56) | N, A (A<=20) | 10 GeV | all | Nuclear proj |
+| `Sibyll23eStarMixed` | SIBYLL | h, A (A<=56) | N, A (A<=20) | 10 GeV | all | Nuclear proj, with [bug fixes](sibyll-variants.md) |
+| `Sibyll23eStarMixedOriginal` | SIBYLL | h, A (A<=56) | N, A (A<=20) | 10 GeV | all | As released |
 | `QGSJet01d` | QGSJet | h, A | N, A | 10 GeV | all | Legacy |
 | `QGSJetII03` | QGSJet | h, A | N, A | 10 GeV | all | |
 | `QGSJetII04` | QGSJet | h, A | N, A | 10 GeV | all | Widely used |

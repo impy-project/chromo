@@ -126,10 +126,17 @@ models = {
                   'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
   '_sib23d_star':{ 'src':[f/'sibyll/sibyll2.3d-star-p02.f',f/'sibyll/sibyll_init.f'],
                    'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
-  '_sib23e'   : { 'src':[f/'sibyll/sibyll2.3e.f',f/'sibyll/sibyll_init.f'],
+  # 'patch': [original, patch], applied at build time
+  '_sib23e'   : { 'src':[f/'sibyll/sibyll_init.f'],
+                  'patch':[f/'sibyll/sibyll2.3e.f',f/'sibyll/sibyll2.3e-chromo.patch'],
                   'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
-  '_sib23e_star':{ 'src':[f/'sibyll/sibyll2.3e-star.f',f/'sibyll/sibyll_init.f'],
+  '_sib23e_star':{ 'src':[f/'sibyll/sibyll_init.f'],
+                   'patch':[f/'sibyll/sibyll2.3e-star.f',f/'sibyll/sibyll2.3e-star-chromo.patch'],
                    'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
+  '_sib23e_original':{ 'src':[f/'sibyll/sibyll2.3e.f',f/'sibyll/sibyll_init.f'],
+                       'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
+  '_sib23e_star_original':{ 'src':[f/'sibyll/sibyll2.3e-star.f',f/'sibyll/sibyll_init.f'],
+                            'funcs':sibyll_syms_base+['gasdev','sig_had_nuc']+common_syms },
 
   '_qgs01' : { 'src':[f/'qgsjet/qgsjet01d.f',f/'qgsjet/chromo_qgs1.f'],
                'funcs':['cqgsini','sectnu','xxaini','psconf','xxreg','psaini',
@@ -217,6 +224,13 @@ foreach name, cfg : models
   endif
 
   srcs = files(cfg['src'] + [logging_src] + rangen_src + [normal_src])
+  patched = []
+  if 'patch' in cfg
+    patched = custom_target(name+'_src',
+      output : name+'.f',
+      input  : files(cfg['patch']),
+      command: [find_program('patch'), '-s', '-o', '@OUTPUT@', '@INPUT@'])
+  endif
 
   inc_dirs = common_inc
   if 'inc' in cfg
@@ -237,7 +251,7 @@ foreach name, cfg : models
 
   flags = common_fargs + cfg.get('flags', [])
 
-  wrap_inputs = files(cfg.get('iface', cfg['src']) + [logging_src] + rangen_src)
+  wrap_inputs = [patched, files(cfg.get('iface', cfg['src']) + [logging_src] + rangen_src)]
   outs  = [name+'module.c', name+'-f2pywrappers.f', name+'.pyf']
 
   wrap = custom_target(name+'_wrap',
@@ -255,7 +269,7 @@ foreach name, cfg : models
   endif
 
   py.extension_module(name,
-    sources            : srcs + [wrap, f2py_obj],
+    sources            : srcs + [patched, wrap, f2py_obj],
     include_directories: include_directories(inc_dirs),
     dependencies       : [py_dep, numpy_dep],
     c_args             : common_cargs + flags,

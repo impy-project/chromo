@@ -15,7 +15,7 @@ Binary wheels are available for:
 
 ## From Source
 
-Building from source requires C/C++ and Fortran compilers (GCC + gfortran recommended).
+Building from source requires C/C++ and Fortran compilers (GCC + gfortran recommended) and the `patch` program.
 
 ```bash
 # Clone with submodules

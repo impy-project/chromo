@@ -210,6 +210,7 @@ def get_sibyll_settings(model, log_level="normal"):
         if model_type in (
             models.Sibyll23dStarMixed,
             models.Sibyll23eStarMixed,
+            models.Sibyll23eStarMixedOriginal,
         ):
             imod_labels = {
                 0: "no enhancement",
@@ -394,7 +395,9 @@ def get_model_settings(model, log_level="normal"):
         models.Sibyll23d,
         models.Sibyll23dStarMixed,
         models.Sibyll23e,
+        models.Sibyll23eOriginal,
         models.Sibyll23eStarMixed,
+        models.Sibyll23eStarMixedOriginal,
     ):
         return get_sibyll_settings(model, log_level)
 

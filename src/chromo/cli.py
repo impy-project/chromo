@@ -277,8 +277,8 @@ def parse_arguments():
             y = M.label.lower()
             # If exact match found, stop search. This rule is necessary to e.g. select
             # Sibyll-2.3, since Sibyll-2.3d would also match otherwise, always leading to
-            # ambiguity.
-            if x == y:
+            # ambiguity. The suffix of versions patched in chromo can be left out.
+            if x in (y, y.removesuffix("-chromo")):
                 Model = M
                 break
             if tolerant_string_match(x, y):

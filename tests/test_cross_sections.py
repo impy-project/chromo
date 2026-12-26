@@ -84,7 +84,9 @@ _MODELS_WITH_B_ELASTIC = {
     "Sibyll23d",
     "Sibyll23dStarMixed",
     "Sibyll23e",
+    "Sibyll23eOriginal",
     "Sibyll23eStarMixed",
+    "Sibyll23eStarMixedOriginal",
 }
 _MODELS_WITH_RHO = {
     "Pythia8",
@@ -93,7 +95,9 @@ _MODELS_WITH_RHO = {
     "Sibyll23d",
     "Sibyll23dStarMixed",
     "Sibyll23e",
+    "Sibyll23eOriginal",
     "Sibyll23eStarMixed",
+    "Sibyll23eStarMixedOriginal",
 }
 
 
