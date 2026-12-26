@@ -245,7 +245,7 @@ def wounded_check(model, kins, n=20):
     gen = None
     for kin in kins:
         if gen is None:
-            gen = model(kin)
+            gen = model(kin, seed=1)
         else:
             gen.kinematics = kin
         gen.set_stable(111)
