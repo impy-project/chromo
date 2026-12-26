@@ -1,0 +1,476 @@
+--- sibyll2.3e.f
++++ sibyll2.3e-dev.f
+@@ -47,6 +47,42 @@
+ C     * repaired had-nuc. cross section routine for kaon beams
+ C       routine remains inactive in ordinary calls.
+ C      
++C-----------------------------------------------------------------------
++C     2.3e-dev: development copy of 2.3e01 with bug fixes, used to validate
++C     a re-implementation. Each change is listed here with its revision
++C     (chromo class Sibyll23e_DEV, version 2.3e-dev.<revision>).
++C
++C     rev 0 : identical to 2.3e01
++C     rev 1 : safety fixes, no change for events that never hit them
++C             - INI_EVENT: KT(1..A) wrote past KT(NW_max) for A > 20
++C             - INT_H_NUC: NA=0 after 1000 trials now redraws the
++C               nucleus; NA > NW_max is resampled
++C             - parton stack 4x larger, overflow stops explicitly
++C             - CUT_PRO: above the table use the last energy point
++C               (NSOFR was left unset)
++C             - SIBYLL, DIFDEC: retry loops capped
++C     rev 2 : SIB_SIG reads sigma_hard by energy index instead of a
++C             call counter (identical tables)
++C     rev 3 : kaon beams use the kaon cross sections (class 3) for the
++C             number of wounded nucleons, diffraction and the diffractive
++C             minimum mass; they used the pion class
++C     rev 4 : STRING_FRAG_4FLV restores the caller's vector-meson rate
++C             PAR(5) after each hadron (was reset to 0.3)
++C     rev 5 : HSPLI: Xi0/Xi- valence split s + (us)/(ds) restored (the
++C             third branch repeated the q + ss split)
++C     rev 6 : SIBNUC: wounded projectile nucleons are protons or neutrons
++C             with equal probability (were all protons); spectator
++C             fragments and elastic nucleons on mass shell
++C     rev 7 : SIB_DIFF resets IDBAD for every attempt (after one failed
++C             DIFDEC all later attempts were rejected)
++C     rev 8 : FIREBALL_4FLV restores PAR(5) on its early return (meson
++C             beams left PAR(5)=PAR(34) in force for the rest of the run)
++C     rev 9 : HSPLI splits n/Delta0 with the weight PAR(53) like p/Delta+
++C             (was a hard-coded 6, so PAR(53) overrides missed neutrons)
++C     rev 10: GG_FRAG_4FLV keeps rank IDM=5 for its hadrons (SIB_ICFLAV
++C             wrote its sign output into IDM, which switched on rank-1
++C             rules such as the pi0 rejection inside gluon strings)
++C-----------------------------------------------------------------------
+ C=======================================================================
+ 
+       SUBROUTINE SIBYLL (K_beam, IATARG, Ecm)
+@@ -156,9 +192,14 @@
+       INTEGER LL,IATARGET,IAIR,KBM,L,NW,IREJ,NF,J
+       DIMENSION LL(99)
+       SAVE
+-      DATA LL /5*0,7*2,2*1,12*0,2,6*0,6*1,19*0,2,2,10*0,
++c     2.3e-dev: kaons (9-12) use their own cross-section class 3 (was 2,
++c     the pion class); the kaon tables are filled in JET_INI/SIG_AIR_INI
++      DATA LL /5*0,3*2,4*3,2*1,12*0,2,6*0,6*1,19*0,2,2,10*0,
+      &     2,2,0,2,2,11*0,1,1,1,9*0,1/
++c     2.3e-dev: counters that turn endless event retries into a stop
++      INTEGER NREJEV,NREJDF
+ 
++      NREJEV = 0
+       if(Ndebug.gt.0)then
+         WRITE(LUN,'(A42,I3,I3,1X,F10.2)')
+      &     '  SIBYLL: called with (K_beam,IATARG,Ecm):',
+@@ -167,6 +208,13 @@
+       endif
+ 
+  100  CONTINUE
++      NREJEV = NREJEV + 1
++      IF(NREJEV.GT.100000) THEN
++         WRITE(LUN,*) ' SIBYLL: 1e5 rejected attempts (K_beam,IATARG,',
++     &        'Ecm):',K_beam,IATARG,Ecm
++         CALL SIB_REJECT('SIBYLL          ')
++      ENDIF
++      NREJDF = 0
+       
+       Ncall = Ncall+1
+ 
+@@ -186,6 +234,12 @@
+ C...Generate number NW wounded nucleons, and diffraction code.
+ 
+ 1000  continue  
++      NREJDF = NREJDF + 1
++      IF(NREJDF.GT.1000000) THEN
++         WRITE(LUN,*) ' SIBYLL: no event of type LDIFF=',LDIFF,
++     &        ' in 1e6 attempts'
++         CALL SIB_REJECT('SIBYLL          ')
++      ENDIF
+       CALL SIB_START_EV (Ecm, L, IATARGET, IAIR, NWD, JDIF)
+       NW = NWD
+ C...limits on simulation of pure diffraction dissociation
+@@ -373,6 +427,12 @@
+       ENDIF
+      
+ C...Spectator fragments
++c     2.3e-dev: fragments and elastically scattered nucleons on mass shell,
++c     each nucleon with the energy ECM/2 of the nucleon-nucleon frame
++c     (was E = pz = A*ECM/2)
++      EN1 = ECM/2.D0
++      XMN = 0.5D0*(AM(13)+AM(14))
++      PZ1 = SQRT(MAX(EN1**2-XMN**2,0.D0))
+       NPA = 0
+       DO J=1,NF
+          NPA = NPA+1
+@@ -385,9 +445,9 @@
+          LLA(NPA) = 1000+IAF(J)
+          PA(1,NPA) = 0.D0
+          PA(2,NPA) = 0.D0
+-         PA(3,NPA) = IAF(J)*ECM/2.D0
+-         PA(4,NPA) = IAF(J)*ECM/2.D0
+-         PA(5,NPA) = DBLE(IAF(J))*0.5D0*(AM(13)+AM(14))
++         PA(3,NPA) = DBLE(IAF(J))*PZ1
++         PA(4,NPA) = DBLE(IAF(J))*EN1
++         PA(5,NPA) = DBLE(IAF(J))*XMN
+       ENDDO
+ 
+ C...Elastically scattered fragments
+@@ -402,14 +462,18 @@
+          LLA(NPA) = 1001
+          PA(1,NPA) = 0.D0
+          PA(2,NPA) = 0.D0
+-         PA(3,NPA) = ECM/2.D0
+-         PA(4,NPA) = ECM/2.D0
+-         PA(5,NPA) = 0.5D0*(AM(13)+AM(14))
++         PA(3,NPA) = PZ1
++         PA(4,NPA) = EN1
++         PA(5,NPA) = XMN
+       ENDDO
+ 
+ C...Superimpose NB  nucleon interactions
++c     2.3e-dev: each wounded projectile nucleon is a proton or a neutron
++c     with equal probability, as for target nucleons in INI_EVENT (was
++c     always a proton)
+       DO JJ=1,NB
+-          CALL SIBYLL (13,IATARGET, ECM)
++          KNUC = 13 + INT((2.D0-EPS8)*S_RNDM(JJ))
++          CALL SIBYLL (KNUC,IATARGET, ECM)
+           CALL DECSIB
+           DO J=1,NP
+              LA = IABS(LLIST(J))
+@@ -2360,6 +2424,9 @@
+       IDBAD = 0
+       NTRY = 0
+  20   IREJ = 1
++c     2.3e-dev: reset the decay status for every attempt (DIFDEC does not
++c     set IBAD on success, so one failure used to reject all later attempts)
++      IDBAD = 0
+       CALL INI_PRTN_STCK(NPP_0,NPP0_0)
+ 
+       IF(NTRY.gt.20*Irec) RETURN ! zero tolerance for recursive calls 
+@@ -4414,7 +4481,10 @@
+ 
+       PTCUT = XI(10)+XI(21)*dEXP(XI(22)*DSQRT(2.D0*dLOG(ECM)))
+       INDX = abs(JINT)
+-      IHAR(INDX) = IHAR(INDX)+1
++c     2.3e-dev: table index from the energy (was a call counter that is
++c     only correct for 61 calls in the order of JET_INI)
++      IHAR(INDX) = NINT((LOG10(ECM)-1.D0)*10.D0) + 1
++      IHAR(INDX) = MAX(1,MIN(61,IHAR(INDX)))
+       SIGHAR = SIGQCD(IHAR(INDX),INDX)
+ 
+       S = ECM**2
+@@ -5879,7 +5949,8 @@
+                if (NDEBUG.gt.0) 
+      *           WRITE(lun,*)'fox,rndm,iatarg,eps:',fox,r,iatarg,eps8
+             ENDIF
+-            DO JN=1,IATARG
++c     2.3e-dev: KT has NW_max entries (one per wounded nucleon)
++            DO JN=1,MIN(IATARG,NW_max)
+ c     for nuclear target: proton (13) or neutron (14)
+                KT(JN) = 13 + INT((2.D0-EPS8)*S_RNDM(JN))
+             ENDDO
+@@ -5940,11 +6011,16 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+ 
++c     2.3e-dev: explicit stop instead of writing past the stack
++      IF(NPP+1.GT.NPP_max.OR.(LVL.EQ.0.AND.NPP0+1.GT.NPP0_max))THEN
++         WRITE(LUN,*) ' ADD_PRTN: parton stack full (NPP,NPP0):',NPP,NPP0
++         CALL SIB_REJECT('ADD_PRTN        ')
++      ENDIF
+       PP(NPP+1,1) = PX
+       PP(NPP+1,2) = PY
+       PP(NPP+1,3) = PZ
+@@ -6000,7 +6076,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6026,7 +6102,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6049,7 +6125,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6072,7 +6148,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6095,7 +6171,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6128,7 +6204,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6160,7 +6236,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+ 
+@@ -6213,7 +6289,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6242,7 +6318,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6267,7 +6343,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6286,7 +6362,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       DIMENSION IDXLIST(NPP0_max)
+@@ -6314,7 +6390,7 @@
+ 
+       INTEGER NCALL, NDEBUG, LUN
+       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       CHARACTER*5 CDE
+@@ -6400,7 +6476,7 @@
+ C-------------------------------------------------------
+       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+       IMPLICIT INTEGER(I-N)
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+ 
+@@ -6478,7 +6554,7 @@
+ C-------------------------------------------------------
+       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+       IMPLICIT INTEGER(I-N)
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6495,7 +6571,7 @@
+ C-------------------------------------------------------
+       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+       IMPLICIT INTEGER(I-N)
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       SAVE
+@@ -6513,7 +6589,7 @@
+ C-------------------------------------------------------
+       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+       IMPLICIT INTEGER(I-N)
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+ 
+@@ -6546,7 +6622,7 @@
+ C-------------------------------------------------------
+       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+       IMPLICIT INTEGER(I-N)
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+ 
+@@ -6581,7 +6657,7 @@
+ C-------------------------------------------------------
+       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+       IMPLICIT INTEGER(I-N)
+-      PARAMETER (NPP_max = 1000, NPP0_max = 500)
++      PARAMETER (NPP_max = 4000, NPP0_max = 2000)
+       COMMON /S_PRTNS/ PP(NPP_max,5), LPID(NPP_max,4), LVL0IDX(NPP0_max)
+      &     ,NPP,NPP0
+       COMMON /SIB_EPS/ EPS3,EPS5,EPS8,EPS10
+@@ -7730,7 +7806,9 @@
+       ENDIF
+ 
+ c     reset vec.meson ratio
+-      PAR(5) = 0.3D0
++c     2.3e-dev: restore the caller's value (was a hard-coded 0.3, so a
++c     caller's vector-meson rate reached only the first hadron of a string)
++      PAR(5) = PAR5_def
+       IF(IABS(IFQRK).eq.1) ILEAD(JT) = 0
+       
+       PMQ(3) = QMASS(IFL(3))
+@@ -8283,7 +8361,9 @@
+ C...Generate the 'backward' leading particle.
+       I = I+1
+       IF( IPAR(87).eq.3 )THEN
+-         CALL SIB_ICFLAV(E0S,-I0,IDM,IFL3)
++c     2.3e-dev: the sign output goes to a dummy; IDM is the rank (5) of the
++c     gluon-string hadrons and was overwritten with +-1 here
++         CALL SIB_ICFLAV(E0S,-I0,IDUMGG,IFL3)
+       ELSE
+          CALL SIB_I4FLAV(-I0,0,IDM,IFL3, LDUM)
+       ENDIF
+@@ -8475,6 +8555,7 @@
+ C.   - high energy: pomeron-hadron scattering (multi-string model) 
+ C-----------------------------------------------------------------------
+       IMPLICIT NONE
++      INTEGER NTRY50
+ 
+ c     external types
+       INTEGER L0, Irec, IBAD
+@@ -8619,7 +8700,17 @@
+      &        L0,DELTAE,NP,XI2
+          N1 = NP+1
+          if(irec.gt.0.and.IPAR(5).eq.1) par(1)= par(15)
++         NTRY50 = 0
+  50      CONTINUE
++c     2.3e-dev: give up after 100 failed sub-events and let the caller
++c     resample the diffractive mass (was an endless loop)
++         NTRY50 = NTRY50 + 1
++         IF(NTRY50.GT.100) THEN
++            NP = N1-1
++            IBAD = 1
++            PAR(1) = PAR1_def
++            RETURN
++         ENDIF
+          IPFLAG= IPFLAG*100
+ c     create subevent
+          SQS_0   = SQS
+@@ -10099,6 +10190,8 @@
+ c         xa=-1.
+ c         xa=log(xa)
+ c         stop        
++c     2.3e-dev: restore the vector-meson rate set for meson beams above
++         PAR(5)=PAR5def
+          RETURN
+       ENDIF
+       AV = 2.D0*SQRT(DELTAE)
+@@ -10882,6 +10975,8 @@
+       PARAMETER (IAMAX=56)
+       COMMON /S_CNCM0/ B, BMAX, NTRY, NA
+       DIMENSION XA(IAMAX), YA(IAMAX)
++      INTEGER NW_max
++      PARAMETER (NW_max = 20)
+ 
+ C--------------------------------------------------------------------
+ C     SIBYLL utility common blocks containing constants       \FR'14
+@@ -10922,7 +11017,13 @@
+             NA = NA + 1
+          ENDIF
+       ENDDO
+-      IF (NA .EQ. 0 .and. NTRY .lt. 1000)  GOTO 1000
++c     2.3e-dev: never return NA=0; after 1000 empty trials draw a new
++c     nucleon configuration. Reject NA above the event-record limit.
++      IF (NA .EQ. 0) THEN
++         IF (MOD(NTRY,1000) .EQ. 0) CALL NUC_CONF (IA, XA, YA)
++         GOTO 1000
++      ENDIF
++      IF (NA .GT. NW_max) GOTO 1000
+ 
+       RETURN
+       END
+@@ -11050,9 +11151,9 @@
+           RETURN
+       ENDIF
+       IF (AL .GT. ASQSMAX)  THEN
++c     2.3e-dev: sample from the highest tabulated energy (NSOFR was unset)
+           WRITE(LUN,*)  ' CUT_PRO:  sqrt(s) out of bounds ', SQS
+-          NJETR = 0
+-          RETURN
++          AL = ASQSMAX
+       ENDIF
+ 
+       J1 = INT((AL - ASQSMIN)/DASQS + 1)
+@@ -17778,7 +17879,8 @@
+             KP2 = 11
+          ENDIF
+       ELSEIF(IABS(KF).eq.14.or.IABS(KF).eq.42)THEN             ! n/nbar,delta0
+-         R = 6.D0*S_RNDM(0)                  
++c     2.3e-dev: same weights as the proton (was a hard-coded 6)
++         R = PAR(53)*S_RNDM(0)                  
+          IF (R .LT.3.D0)       THEN
+             KP1 = 2
+             KP2 = 12
+@@ -17833,8 +17935,9 @@
+             KP1 = 3
+             KP2 = 13
+          ELSE
+-            KP1 = 1
+-            KP2 = 33
++c     2.3e-dev: was a second copy of the first split; mirrors Sigma+-
++            KP1 = 3
++            KP2 = 31
+          ENDIF
+       ELSEIF(IABS(KF).eq.38)THEN                !Xi-
+          R = 6.D0*S_RNDM(0)                  
+@@ -17845,8 +17948,9 @@
+             KP1 = 3
+             KP2 = 23
+          ELSE
+-            KP1 = 2
+-            KP2 = 33
++c     2.3e-dev: was a second copy of the first split; mirrors Sigma+-
++            KP1 = 3
++            KP2 = 32
+          ENDIF
+       ELSEIF(IABS(KF).eq.49)THEN                 ! Omega-
+          KP1 = 3

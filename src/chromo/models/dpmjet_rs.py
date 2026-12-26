@@ -1,11 +1,5 @@
-"""DPMJET-rs: the DPMJET-III / PHOJET model written anew in Rust.
-
-The generator lives in the DPMJET-rs project (crate ``dpm``), which
-installs the Python module ``_dpmjet_rs`` (``tools/install_python.sh``
-there); it is not built with chromo.
-"""
-
 import numpy as np
+from particle import PDGID
 from particle import literals as lp
 
 from chromo.common import CrossSectionData, MCEvent, MCRun
@@ -13,9 +7,6 @@ from chromo.constants import GeV
 from chromo.kinematics import EventFrame
 from chromo.util import Nuclei, is_real_nucleus
 
-# Hadron beams with DPMJET parameters (on protons and neutrons); K0_L and
-# K0_S collide as K0 or anti-K0 with equal probability. Anti-particles are
-# checked per pair in _check_kinematics.
 _hadrons = {
     p.pdgid
     for p in (
@@ -27,8 +18,6 @@ _hadrons = {
         lp.K_0,
         lp.K_S_0,
         lp.K_L_0,
-        lp.Lambda,
-        lp.Sigma_minus,
     )
 }
 
@@ -45,7 +34,7 @@ def _beam(p):
 
 
 class DpmjetRSEvent(MCEvent):
-    """Event of ``DpmjetRS``: the final hadrons and the residual nuclei."""
+    """Wrapper class around the DPMJET-rs particle stack."""
 
     def __init__(self, generator):
         super().__init__(generator)
@@ -64,23 +53,10 @@ class DpmjetRSEvent(MCEvent):
 
 
 class DpmjetRS(MCRun):
-    """DPMJET-III / PHOJET written anew in Rust.
+    """Implements all abstract attributes of MCRun for DPMJET-rs.
 
-    Hadron-hadron, hadron-nucleus and nucleus-nucleus collisions in the Dual
-    Parton Model: two-channel eikonal with soft and hard pomerons,
-    diffraction, minijets, Glauber geometry, chain ends of wounded nucleons,
-    Lund string fragmentation with PYTHIA 6.4 physics, PYTHIA's decays of
-    unstable hadrons before the formation-zone intranuclear cascade (as
-    DPMJET, following ``set_stable``), the cascade and the nuclear
-    potential. At low energy hadron projectiles make their first collision
-    with HADRES, a hadron-nucleon model (resonances, two-body channels,
-    strings), and cascade with it. Photon beams
-    and the evaporation of residual nuclei are not implemented: residual
-    nuclei carry the baryon number and charge the hadrons do not. Decays
-    of charm and bottom hadrons are left to chromo's decay handler. Uses
-    the module ``_dpmjet_rs`` of the DPMJET-rs project, with its own random
-    generator seeded from chromo's; tables are built at the first event of
-    a beam pair at a new highest energy (a few seconds) and kept.
+    The module ``_dpmjet_rs`` is installed by the DPMJET-rs project and not
+    built with chromo.
 
     Parameters
     ----------
@@ -89,14 +65,7 @@ class DpmjetRS(MCRun):
     seed : int, optional
         Seed of the random generator.
     tune : str, optional
-        ``"k1"`` (default): added physics and parameters fitted to
-        accelerator data. It generates quasi-elastic events of hadrons on
-        nuclei, so its events belong to ``cross_section().inelastic``
-        (production plus quasi-elastic). ``"dpmjet"``: the parameters of
-        DPMJET-III 19.4, without quasi-elastic events; its events on nuclei
-        belong to ``cross_section().prod``. It follows the Fortran for
-        hadron-hadron collisions; on nuclei HADRES replaces HADRIN and
-        gives more slow nucleons.
+        ``"k1"`` (default) or ``"dpmjet"``, the parameters of DPMJET-III 19.4.
     """
 
     _name = "DPMJET-rs"
@@ -106,9 +75,6 @@ class DpmjetRS(MCRun):
     _frame = EventFrame.CENTER_OF_MASS
     _projectiles = _hadrons | Nuclei(a_max=280)
     _targets = Nuclei()
-    # hadron projectiles take the HADRES path below p_lab = 4 GeV/c and
-    # share it with the DPM up to 20 GeV/c (k1) or 6 GeV/c (dpmjet); nucleus
-    # projectiles keep the DPM path there
     _ecm_min = 2 * GeV
     _restartable = True
     _restore_beam_and_history = False
@@ -126,20 +92,15 @@ class DpmjetRS(MCRun):
         )
 
     def _check_kinematics(self, kin):
-        # explicit MCRun call: beam-order logic calls this unbound on the class
+        # Called unbound by beam-order logic, hence no super()
         MCRun._check_kinematics(self, kin)
-        if int(getattr(kin.p2, "pdgid", kin.p2)) < 0:
-            # MCRun compares abs(kin.p2); the core panics on an antibaryon
-            # target, so callers exchange the beams (p-bar on p)
-            msg = f"{self.pyname}: no antibaryon target ({int(kin.p2)}); exchange the beams"
+        # MCRun compares abs(kin.p2)
+        if isinstance(kin.p2, PDGID) and int(kin.p2) < 0:
+            msg = (
+                f"DPMJET-rs does not take an antibaryon target "
+                f"({int(kin.p2)}); exchange projectile and target"
+            )
             raise ValueError(msg)
-        if isinstance(self, type):
-            return
-        targets = getattr(kin.p2, "components", [kin.p2])
-        for t in targets:
-            if not self._lib.supports(_beam(kin.p1), _beam(t)):
-                msg = f"{self.pyname}: no parameters for {int(kin.p1)} on {int(t)}"
-                raise ValueError(msg)
 
     def _set_kinematics(self, kin):
         self._lib.set_kinematics(_beam(kin.p1), _beam(kin.p2), kin.ecm)
@@ -148,14 +109,11 @@ class DpmjetRS(MCRun):
         kin = self.kinematics if kin is None else kin
         xs = self._lib.cross_section(_beam(kin.p1), _beam(kin.p2), kin.ecm)
         if "prod" in xs:
-            # with quasi-elastic events (nucleus.quasi_elastic > 0, as in
-            # k1) the generated events are production plus quasi-elastic
+            # inelastic (production plus quasi-elastic) only if the tune
+            # generates quasi-elastic events
             return CrossSectionData(
-                prod=xs["prod"],
-                quasielastic=xs.get("quasi_elastic", np.nan),
-                inelastic=xs.get("inelastic", np.nan),
+                prod=xs["prod"], inelastic=xs.get("inelastic", np.nan)
             )
-        sd = xs["sd_proj"] + xs["sd_targ"]
         return CrossSectionData(
             total=xs["total"],
             inelastic=xs["inelastic"],
@@ -165,14 +123,21 @@ class DpmjetRS(MCRun):
             diffractive_ax=xs["sd_targ"],
             diffractive_xx=xs["dd"],
             diffractive_axb=xs["cd"],
-            diffractive_sum=sd + xs["dd"] + xs["cd"],
+            diffractive_sum=xs["sd_proj"] + xs["sd_targ"] + xs["dd"] + xs["cd"],
             b_elastic=xs["b_elastic"],
         )
 
+    @staticmethod
+    def _generation_cross_section(p1, p2, cs):
+        """Return the inelastic cross section if it is known, else production.
+
+        Hadron-nucleus events of the tune k1 include quasi-elastic ones.
+        """
+        return cs.prod if np.isnan(cs.inelastic) else cs.inelastic
+
     def _set_stable(self, pdgid, stable):
-        # decays before the intranuclear cascade, as DPMJET's MDCY; species
-        # with partonic decays (charm, bottom) are left to the decay handler,
-        # which must then follow direct calls of _set_stable too
+        # Charm and bottom are left to the decay handler, which must follow
+        # direct calls of _set_stable
         self._lib.set_stable(pdgid, stable)
         if self._decay_handler is None:
             return
@@ -187,29 +152,3 @@ class DpmjetRS(MCRun):
     def _generate(self):
         self._lib.event()
         return True
-
-    def set_cascade(self, on=True):
-        """Switch the intranuclear cascade on (default) or off."""
-        self._lib.set_cascade(on)
-
-    def set_hadres(self, on=True):
-        """HADRES path for hadron projectiles below ``hadres.primary_window``
-        (default on): off, every event takes the DPM path."""
-        self._lib.set_hadres(on)
-
-    def set_low_energy(self, on=True):
-        """Former name of :meth:`set_hadres`."""
-        self.set_hadres(on)
-
-    def set_decays(self, on=True):
-        """Decays before the cascade on (default) or off: with off, the
-        cascade sees the primary hadrons and chromo's decay handler decays
-        them afterwards."""
-        self._lib.set_decays(on)
-
-    def stats(self):
-        """Counters of retries and rejections in the elementary collisions."""
-        return self._lib.stats()
-
-    def reset_stats(self):
-        self._lib.reset_stats()

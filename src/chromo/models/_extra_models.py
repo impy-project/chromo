@@ -15,8 +15,6 @@ from chromo.models.sibyll import (
     Sibyll23eStarRho,
     Sibyll23eStarStrange,
     SibyllRS,
-    SibyllRSFullyResolvedHMD,
-    SibyllRSNoExcitationNucleonScaling,
 )
 from chromo.util import deprecated_aliases
 
@@ -37,8 +35,6 @@ __all__ = (
     "Sibyll23eStarStrange",
     "Sibyll23e_DEV",
     "SibyllRS",
-    "SibyllRSFullyResolvedHMD",
-    "SibyllRSNoExcitationNucleonScaling",
 )
 
 __getattr__ = deprecated_aliases(__name__, {"DpmjetIII193_DEV": "DpmjetIII19_DEV"})

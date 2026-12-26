@@ -62,9 +62,12 @@ def test_reproducible():
         assert np.array_equal(ea.px, eb.px)
 
 
-def test_unsupported(model):
+@pytest.mark.parametrize(
+    ("p1", "p2"), [("gamma", "p"), ("Lambda", "p"), ("p", "anti-p")]
+)
+def test_unsupported(model, p1, p2):
     with pytest.raises(ValueError):
-        model.kinematics = CenterOfMass(100, "gamma", "p")
+        model.kinematics = CenterOfMass(100, p1, p2)
 
 
 def test_decays_before_cascade(model):
@@ -79,7 +82,6 @@ def test_decays_before_cascade(model):
 
 
 def test_direct_set_stable_reaches_decay_handler():
-    # MCVD sets stable particles through _set_stable
     m = DpmjetRS(CenterOfMass(7000, "p", "p"), seed=3)
     for pid in (421, -421, 411, -411):
         m._set_stable(pid, True)
@@ -100,8 +102,10 @@ def test_tunes():
     assert old._lib.params() == _dpmjet_rs.get_params("dpmjet")
     # events of k1 include quasi-elastic ones, those of dpmjet do not
     cs = k1.cross_section()
-    assert cs.quasielastic > 0
-    assert cs.inelastic == pytest.approx(cs.prod + cs.quasielastic)
-    assert np.isnan(old.cross_section().inelastic)
+    assert cs.inelastic > cs.prod
+    assert k1._inel_or_prod_cross_section == cs.inelastic
+    cs = old.cross_section()
+    assert np.isnan(cs.inelastic)
+    assert old._inel_or_prod_cross_section == cs.prod
     with pytest.raises(ValueError):
         DpmjetRS(kin, seed=1, tune="unknown")
