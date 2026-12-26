@@ -9,11 +9,14 @@ from chromo.models.sibyll import (
     Sibyll23dStarNoEnh,
     Sibyll23dStarRho,
     Sibyll23dStarStrange,
-    Sibyll23e_DEV,
     Sibyll23eStarBar,
+    Sibyll23eStarBarOriginal,
     Sibyll23eStarNoEnh,
+    Sibyll23eStarNoEnhOriginal,
     Sibyll23eStarRho,
+    Sibyll23eStarRhoOriginal,
     Sibyll23eStarStrange,
+    Sibyll23eStarStrangeOriginal,
     SibyllRS,
 )
 from chromo.util import deprecated_aliases
@@ -30,10 +33,13 @@ __all__ = (
     "Sibyll23dStarRho",
     "Sibyll23dStarStrange",
     "Sibyll23eStarBar",
+    "Sibyll23eStarBarOriginal",
     "Sibyll23eStarNoEnh",
+    "Sibyll23eStarNoEnhOriginal",
     "Sibyll23eStarRho",
+    "Sibyll23eStarRhoOriginal",
     "Sibyll23eStarStrange",
-    "Sibyll23e_DEV",
+    "Sibyll23eStarStrangeOriginal",
     "SibyllRS",
 )
 

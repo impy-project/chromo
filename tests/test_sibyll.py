@@ -10,6 +10,7 @@ from chromo.kinematics import (
     EventFrame,
     EventKinematicsWithRestframe,
 )
+from chromo.models import Sibyll23e, Sibyll23eStarMixed
 from chromo.util import get_all_models
 
 from .util import (
@@ -130,6 +131,19 @@ def test_cross_section(model):
         c.non_diffractive,
         c.inelastic - c.diffractive_xb - c.diffractive_ax - c.diffractive_xx,
     )
+
+
+def run_eta_prime_branching_ratios(model):
+    lib = model(CenterOfMass(100 * GeV, "p", "p"), seed=1)._lib
+    first = abs(lib.s_csydec.idb[lib.isib_pdg2pid(331) - 1]) - 1
+    return np.diff(lib.s_csydec.cbr[first : first + 3], prepend=0)
+
+
+@pytest.mark.parametrize("model", (Sibyll23e, Sibyll23eStarMixed))
+def test_eta_prime_branching_ratios(model):
+    # pi+ pi- eta, pi0 pi0 eta (PDG 22.4%), rho0 gamma (PDG 29.5%)
+    br = run_in_separate_process(run_eta_prime_branching_ratios, model)
+    assert_allclose(br, [0.4285, 0.2294, 0.2908], atol=1e-6)
 
 
 def run_cross_section_prod(model, kin):

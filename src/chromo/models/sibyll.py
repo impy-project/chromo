@@ -477,15 +477,17 @@ class Sibyll23d(Sibyll23c):
 
 
 class Sibyll23e(Sibyll23c):
-    _version = "2.3e"
+    """SIBYLL 2.3e with the bug fixes listed in ``sibyll2.3e-chromo.patch``."""
+
+    _version = "2.3e-chromo"
     _library_name = "_sib23e"
 
 
-class Sibyll23e_DEV(Sibyll23e):
-    """2.3e with the bug fixes of ``sibyll2.3e-dev.patch``; not built by default."""
+class Sibyll23eOriginal(Sibyll23e):
+    """SIBYLL 2.3e as released by the authors."""
 
-    _version = "2.3e-dev.10"
-    _library_name = "_sib23e_dev"
+    _version = "2.3e-original"
+    _library_name = "_sib23e_original"
 
 
 class SibyllRS(Sibyll23e):
@@ -540,26 +542,51 @@ class Sibyll23dStarMixed(Sibyll23dStarNoEnh):
 
 
 class Sibyll23eStarNoEnh(Sibyll23e):
-    _version = "2.3eStar-noenh"
+    _version = "2.3eStar-noenh-chromo"
     _library_name = "_sib23e_star"
     _sstar_param = 0
 
 
 class Sibyll23eStarRho(Sibyll23eStarNoEnh):
-    _version = "2.3eStar-rho"
+    _version = "2.3eStar-rho-chromo"
     _sstar_param = 1
 
 
 class Sibyll23eStarBar(Sibyll23eStarNoEnh):
-    _version = "2.3eStar-bar"
+    _version = "2.3eStar-bar-chromo"
     _sstar_param = 2
 
 
 class Sibyll23eStarStrange(Sibyll23eStarNoEnh):
-    _version = "2.3eStar-strange"
+    _version = "2.3eStar-strange-chromo"
     _sstar_param = 3
 
 
 class Sibyll23eStarMixed(Sibyll23eStarNoEnh):
-    _version = "2.3eStar-mix"
+    _version = "2.3eStar-mix-chromo"
     _sstar_param = 4
+
+
+class Sibyll23eStarNoEnhOriginal(Sibyll23eStarNoEnh):
+    _version = "2.3eStar-noenh-original"
+    _library_name = "_sib23e_star_original"
+
+
+class Sibyll23eStarRhoOriginal(Sibyll23eStarRho):
+    _version = "2.3eStar-rho-original"
+    _library_name = "_sib23e_star_original"
+
+
+class Sibyll23eStarBarOriginal(Sibyll23eStarBar):
+    _version = "2.3eStar-bar-original"
+    _library_name = "_sib23e_star_original"
+
+
+class Sibyll23eStarStrangeOriginal(Sibyll23eStarStrange):
+    _version = "2.3eStar-strange-original"
+    _library_name = "_sib23e_star_original"
+
+
+class Sibyll23eStarMixedOriginal(Sibyll23eStarMixed):
+    _version = "2.3eStar-mix-original"
+    _library_name = "_sib23e_star_original"

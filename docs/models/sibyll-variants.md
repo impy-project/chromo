@@ -1,7 +1,7 @@
 # SIBYLL Variants
 
 SIBYLL is a hadronic interaction model designed for cosmic-ray air shower simulations. chromo
-ships six SIBYLL variants spanning two generations and two projectile-range families.
+ships eight SIBYLL variants spanning two generations and two projectile-range families.
 
 ---
 
@@ -12,9 +12,11 @@ ships six SIBYLL variants spanning two generations and two projectile-range fami
 | `Sibyll21` | 2.1 | Standard hadrons | 20 | Legacy. No Ω⁻ / anti-Ω production. |
 | `Sibyll23c` | 2.3c | Standard hadrons | 20 | Updated charm production tune. |
 | `Sibyll23d` | 2.3d | Standard hadrons | 20 | **Recommended default** for air showers. |
-| `Sibyll23e` | 2.3e | Standard hadrons | 20 | Latest tune; improved forward production. |
+| `Sibyll23e` | 2.3e | Standard hadrons | 20 | Latest tune; improved forward production; bug fixes of chromo. |
+| `Sibyll23eOriginal` | 2.3e | Standard hadrons | 20 | 2.3e as released. |
 | `Sibyll23dStarMixed` | 2.3d + SIBYLL* | Hadrons + nuclei up to A=56 | 20 | Nuclear projectiles; same target limit. |
-| `Sibyll23eStarMixed` | 2.3e + SIBYLL* | Hadrons + nuclei up to A=56 | 20 | Nuclear projectiles; same target limit. |
+| `Sibyll23eStarMixed` | 2.3e + SIBYLL* | Hadrons + nuclei up to A=56 | 20 | Nuclear projectiles; same target limit; bug fixes of chromo. |
+| `Sibyll23eStarMixedOriginal` | 2.3e + SIBYLL* | Hadrons + nuclei up to A=56 | 20 | SIBYLL* 2.3e as released. |
 
 ---
 
@@ -26,6 +28,14 @@ Use it unless you have a specific reason to deviate.
 
 **`Sibyll23e`** — the most recent tune, with improved modelling of forward particle production.
 Choose this if you want the latest physics or are comparing to very recent data sets.
+
+**Bug fixes in 2.3e** — `Sibyll23e` and `Sibyll23eStarMixed` (versions `2.3e-chromo` and
+`2.3eStar-mix-chromo`) are patched when chromo is built. The fixes are listed in
+`src/fortran/sibyll/sibyll2.3e-chromo.patch`. The main ones are: kaon beams use the kaon instead of the
+pion cross sections for the number of wounded nucleons and diffraction, wounded projectile nucleons of
+nuclei are protons or neutrons instead of protons only, and the swapped branching ratios of
+η′ → π⁰π⁰η and η′ → ρ⁰γ are corrected. Use `Sibyll23eOriginal` and `Sibyll23eStarMixedOriginal` to
+reproduce results of the released versions. SIBYLL 2.3d and older are not patched.
 
 **Star variants (`Sibyll23dStarMixed`, `Sibyll23eStarMixed`)** — SIBYLL* extends the projectile
 range to nuclear primaries up to A = 56. Use these only when you need to simulate nuclear

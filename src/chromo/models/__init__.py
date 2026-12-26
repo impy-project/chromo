@@ -10,7 +10,9 @@ from chromo.models.sibyll import (
     Sibyll23d,
     Sibyll23dStarMixed,
     Sibyll23e,
+    Sibyll23eOriginal,
     Sibyll23eStarMixed,
+    Sibyll23eStarMixedOriginal,
 )
 from chromo.models.sophia import Sophia20
 from chromo.models.urqmd import UrQMD34
@@ -37,7 +39,9 @@ __all__ = (
     "Sibyll23d",
     "Sibyll23dStarMixed",
     "Sibyll23e",
+    "Sibyll23eOriginal",
     "Sibyll23eStarMixed",
+    "Sibyll23eStarMixedOriginal",
     "Sophia20",
     "UrQMD34",
 )

@@ -37,7 +37,11 @@ def run_model(Model, kin, number=1000):
 )
 @pytest.mark.parametrize("Model", get_all_models())
 def test_generator(Model):
-    if Model in [im.Sibyll23dStarMixed, im.Sibyll23eStarMixed]:
+    if Model in [
+        im.Sibyll23dStarMixed,
+        im.Sibyll23eStarMixed,
+        im.Sibyll23eStarMixedOriginal,
+    ]:
         pytest.skip(
             reason="SIBYLL* handles decays internally "
             "and ignores most of the decay settings. "
