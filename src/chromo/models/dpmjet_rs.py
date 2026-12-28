@@ -66,6 +66,9 @@ class DpmjetRS(MCRun):
         Seed of the random generator.
     tune : str, optional
         ``"k1"`` (default) or ``"dpmjet"``, the parameters of DPMJET-III 19.4.
+    variant : str, optional
+        Comma-separated model switches on top of the tune, e.g. ``"nnpdf40mc"``;
+        ``_dpmjet_rs.variants()`` lists them. Default: none.
     """
 
     _name = "DPMJET-rs"
@@ -80,10 +83,12 @@ class DpmjetRS(MCRun):
     _restore_beam_and_history = False
     randomize_azimuth = True
 
-    def __init__(self, evt_kin, *, seed=None, tune="k1"):
+    def __init__(self, evt_kin, *, seed=None, tune="k1", variant=""):
         super().__init__(seed)
+        # passed only if set: older DPMJET-rs versions do not know it
+        switches = {"variant": variant} if variant else {}
         self._lib = self._lib.Generator(
-            int(self._rng.integers(0, 2**63 - 1)), tune=tune
+            int(self._rng.integers(0, 2**63 - 1)), tune=tune, **switches
         )
         self.kinematics = evt_kin
         self._set_final_state_particles()
