@@ -109,3 +109,17 @@ def test_tunes():
     assert old._inel_or_prod_cross_section == cs.prod
     with pytest.raises(ValueError):
         DpmjetRS(kin, seed=1, tune="unknown")
+
+
+@pytest.mark.skipif(
+    not hasattr(_dpmjet_rs, "variants"), reason="DPMJET-rs has no model variants"
+)
+def test_variant():
+    kin = CenterOfMass(7000, "p", "p")
+    default = DpmjetRS(kin, seed=1).cross_section()
+    assert DpmjetRS(kin, seed=1, variant="").cross_section().total == default.total
+    nnpdf = DpmjetRS(kin, seed=1, variant="nnpdf40mc")
+    assert nnpdf.cross_section().total != default.total
+    assert len(list(nnpdf(5))) == 5
+    with pytest.raises(ValueError):
+        DpmjetRS(kin, seed=1, variant="unknown")
