@@ -110,11 +110,24 @@ class SibyllEvent(MCEvent):
     def _get_charge(self, npart):
         return self._lib.schg.ichg[:npart]
 
+    @staticmethod
+    def _no_geometry(lib):
+        """Is the h + A event coherent beam diffraction?
+
+        SIBYLL 2.3 and later then sets one wounded nucleon and skips the
+        Glauber sampling, so NA in /S_CNCM0/ is zero (cleared before the event)
+        or belongs to a rejected attempt. The diffraction code identifies these
+        events only in 2.3e (4); other versions use that of beam diffraction.
+        """
+        if not hasattr(lib.s_chist, "nwd"):
+            return False  # SIBYLL 2.1 always samples the geometry
+        return lib.s_chist.jdif[0] == 4 or lib.s_cncm0.na != lib.s_chist.nwd
+
     def _get_impact_parameter(self):
         if self._is_aa:
             return self._lib.cnucms.b
         if self._is_ha:
-            return self._lib.s_cncm0.b
+            return np.nan if self._is_coherent else self._lib.s_cncm0.b
         return 0.0  # SIBYLL does not sample an impact parameter for h+N
 
     def _get_n_wounded(self):
@@ -123,7 +136,7 @@ class SibyllEvent(MCEvent):
         if self._is_aa:
             return int(self._lib.cnucms.nb), int(self._lib.cnucms.na)
         if self._is_ha:
-            return 1, int(self._lib.s_cncm0.na)
+            return 1, 0 if self._is_coherent else int(self._lib.s_cncm0.na)
         return 1, 1  # h + N: single wounded nucleon on each side
 
     def _history_zero_indexing(self):
@@ -136,6 +149,7 @@ class SibyllEvent(MCEvent):
         kin = generator.kinematics
         self._is_aa = is_real_nucleus(kin.p1)
         self._is_ha = not self._is_aa and kin.p2.A > 1
+        self._is_coherent = self._is_ha and self._no_geometry(generator._lib)
         super().__init__(generator)
         if self._is_aa:
             self._append_projectile_fragments(self._fragments, generator._rng)
@@ -397,7 +411,8 @@ class SIBYLLRun(MCRun):
             # Nucleus-nucleus collisions
             self._lib.sibnuc(kin.p1.A, kin.p2.A, kin.ecm)
         else:
-            # hadron-nucleon collisions
+            # hadron-nucleon and hadron-nucleus collisions
+            self._lib.s_cncm0.na = 0  # not set in coherent diffraction
             self._lib.sibyll(self._production_id, kin.p2.A, kin.ecm)
         self._lib.decsib()
         self._lib.sibhep()
