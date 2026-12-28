@@ -236,10 +236,7 @@ def wounded_check(model, kins, n=20):
     """Run one generator sequentially through a list of kinematics,
     collecting (n_wounded[0], n_wounded[1], impact_parameter) per event.
 
-    The first events of each kinematics are dropped: SIBYLL only fills
-    the geometry blocks on non-coherent-diffraction events, so early
-    values may be uninitialized. Must run in a separate process
-    (Fortran global state).
+    Must run in a separate process (Fortran global state).
     """
     out = []
     gen = None
@@ -249,11 +246,11 @@ def wounded_check(model, kins, n=20):
         else:
             gen.kinematics = kin
         gen.set_stable(111)
-        events = list(gen(n + 2))
+        events = list(gen(n))
         out.append(
             [
                 (int(e.n_wounded[0]), int(e.n_wounded[1]), e.impact_parameter)
-                for e in events[2:]
+                for e in events
             ]
         )
     return out
@@ -271,6 +268,13 @@ def test_wounded_hadron_proton(model):
         assert b == 0.0  # SIBYLL does not sample b for hadron-nucleon
 
 
+def check_proton_nucleus(results, a=16):
+    """Geometry is sampled, or unset for coherent beam diffraction."""
+    for na, nb, b in results:
+        assert na == 1
+        assert np.isnan(b) if nb == 0 else (nb <= a and b > 0)
+
+
 @pytest.mark.parametrize("model", get_sibylls())
 def test_wounded_proton_nucleus(model):
     """p + A runs through the sibyll() path with the Glauber geometry in
@@ -279,10 +283,33 @@ def test_wounded_proton_nucleus(model):
     (results,) = run_in_separate_process(
         wounded_check, model, [CenterOfMass(5 * TeV, "p", (16, 8))]
     )
-    assert all(na == 1 for na, nb, b in results)
-    assert all(1 <= nb <= 16 for na, nb, b in results)
+    check_proton_nucleus(results)
     assert any(nb > 1 for na, nb, b in results), "no multiple interactions"
-    assert all(b > 0 for na, nb, b in results)
+
+
+def coherent_check(model, n):
+    """Diffraction code of the first wounded nucleon and geometry per event."""
+    gen = model(CenterOfMass(5 * TeV, "p", (16, 8)), seed=1)
+    return [
+        (int(gen._lib.s_chist.jdif[0]), e.n_wounded, e.impact_parameter) for e in gen(n)
+    ]
+
+
+@pytest.mark.parametrize("model", get_sibylls())
+def test_coherent_diffraction_geometry(model):
+    """Coherent beam diffraction (8 to 9 % of p + O events, absent in 2.1)
+    skips the Glauber sampling: no wounded target nucleon and no impact
+    parameter."""
+    results = run_in_separate_process(coherent_check, model, 500)
+    unset = [(code, nw, b) for code, nw, b in results if nw[1] == 0]
+    if model.pyname == "Sibyll21":
+        assert not unset
+    else:
+        assert 15 < len(unset) < 80
+    # 2.3e has its own code for these events, other versions that of beam diffraction
+    assert all(code in (1, 4) and np.isnan(b) for code, nw, b in unset)
+    assert all(nw[0] == 1 for _, nw, _ in results)
+    assert all(code != 4 and b > 0 for code, nw, b in results if nw[1] > 0)
 
 
 @pytest.mark.parametrize("model", get_sibylls())
@@ -332,7 +359,8 @@ def test_wounded_no_stale_blocks(model):
     # after switching to O + O, the /CNUCMS/ geometry must be freshly sampled
     assert all(b > 0 for na, nb, b in results[2])
     # and switching back to p + O must sample /S_CNCM0/ again
-    assert all(na == 1 and nb >= 1 and b > 0 for na, nb, b in results[3])
+    check_proton_nucleus(results[3])
+    assert any(nb >= 1 for na, nb, b in results[3])
 
 
 @pytest.mark.parametrize("model", get_sibylls())
