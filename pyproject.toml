@@ -90,6 +90,7 @@ enabled-models = [
     "sib23d",
     "sib23d_star",
     "sib23e",
+    "sib23e_2star",
     "sib23e_original",
     "sib23e_star",
     "sib23e_star_original",

@@ -10,7 +10,7 @@ from chromo.kinematics import (
     EventFrame,
     EventKinematicsWithRestframe,
 )
-from chromo.models import Sibyll23e, Sibyll23eStarMixed
+from chromo.models import Sibyll23e, Sibyll23e2Star, Sibyll23eStarMixed
 from chromo.util import get_all_models
 
 from .util import (
@@ -48,6 +48,23 @@ cs_sibyll23 = CrossSectionData(
     diffractive_axb=0,
     diffractive_sum=np.nan,
     b_elastic=18.59588705542018,
+    rho=0.1245147099218613,
+)
+
+# SIBYLL** changes the pp cross section through a wider hard profile
+cs_sibyll2star = CrossSectionData(
+    total=102.96325272903057,
+    inelastic=74.70144556153375,
+    elastic=28.261807167496826,
+    prod=74.70144556153375,
+    quasielastic=np.nan,
+    coherent=np.nan,
+    diffractive_xb=5.985736090273257,
+    diffractive_ax=5.985736090273257,
+    diffractive_xx=1.6240381581756487,
+    diffractive_axb=0,
+    diffractive_sum=np.nan,
+    b_elastic=18.11627473307031,
     rho=0.1245147099218613,
 )
 
@@ -123,6 +140,8 @@ def test_cross_section(model):
     c = run_in_separate_process(run_cross_section, model, "p", "p")
     if model.pyname == "Sibyll21":
         reference_cs = cs_sibyll21
+    elif model.pyname == "Sibyll23e2Star":
+        reference_cs = cs_sibyll2star
     else:
         reference_cs = cs_sibyll23
     assert c.__eq__(reference_cs, rtol=1e-3)
@@ -139,7 +158,7 @@ def run_eta_prime_branching_ratios(model):
     return np.diff(lib.s_csydec.cbr[first : first + 3], prepend=0)
 
 
-@pytest.mark.parametrize("model", (Sibyll23e, Sibyll23eStarMixed))
+@pytest.mark.parametrize("model", (Sibyll23e, Sibyll23e2Star, Sibyll23eStarMixed))
 def test_eta_prime_branching_ratios(model):
     # pi+ pi- eta, pi0 pi0 eta (PDG 22.4%), rho0 gamma (PDG 29.5%)
     br = run_in_separate_process(run_eta_prime_branching_ratios, model)

@@ -7,12 +7,13 @@ C         SSSSSS    IIIIIII  BBBBB       YY       LLLLLLL  LLLLLLL
 C=======================================================================
 C  Code for SIBYLL:  hadronic interaction Monte Carlo event generator
 C=======================================================================
-C     Version 2.3e-star-p01 (Jun-01-2017, modified Apr-02-2025)
+C     Version 2.3e-2star-p01 (Jun-01-2017, modified Dec-03-2025)
 C
 C     ===>
-C          Sibyll 2.3e-star
+C          Sibyll 2.3e-2star
 C           ==
-C          Sibyll 2.3e with artificially enhanced muon production
+C     Sibyll 2.3e with artificially enhanced muon production
+C               and deeper Xmax
 C     ===>
 C
 C     variants:  ad-hoc increase number of muons achieved by replacing
@@ -24,16 +25,32 @@ C         * kaons
 C
 C     to make this work ALL particle decays are treated internally!
 C
-C     To switch between variants set IMOD in COMMON S_STAR
+C     Cross sections are modified ad-hoc (without affecting p.prod)
+C
+C     To switch between variants set IMOD and IXSMOD in COMMON S_STAR
 C     values are:
-C     0    : no enhancement (but internal decays so this is only approx. equal to sib2.3d)
+C
+C     IMOD:
+C      
+C    -1    : Sibyll 2.3e, external decays (chromo; use with IXSMOD = 0)
+C     0    : no enhancement (but internal decays so this is only approx. equal to sib2.3e)
 C     1    : rho-meson enhancement
 C     2    : baryon pair enhancement
 C     3    : kaon enhancement       
 C     4    : mixed enhancement (rho&baryon), default
 C     5    : rho-mix (rho component of mixed model)
-C     6    : baryon-mix (baryon component of mixed model)  
+C     6    : baryon-mix (baryon component of mixed model)
+C     8    : 2star retune (rho&baryon) (v2)
 C
+C     IXSMOD:
+C
+C     0    : Sibyll 2.3? cross sections
+C     1    : nu_hard increase from 1.0 to 1.1
+C     2    : pion cross section from PDG param. (low-en param. in Sibyll)
+C     3    : all cross sections from PDG param. (low-en param. in Sibyll)
+C     4    : rescale pi&k cross sections by PDG ratio, pp cross section is Sib23
+C     5    : rescale pi&k cross sections by PDG ratio, nu_hard change in pp (as 1) 
+C      
 C       By   Eun-Joo Ahn
 C            Ralph Engel
 C            A. Fedynitch      
@@ -118,9 +135,10 @@ c     external type declarations
       INTEGER K_beam, IATARG
 
 c     COMMONs
+
 C**anfe adding S_STAR common here to wrap it in f2py
-      INTEGER IMOD
-      COMMON /S_STAR/ IMOD
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       INTEGER NCALL, NDEBUG, LUN
       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
       INTEGER LDIFF
@@ -493,22 +511,36 @@ C.  ALINT(J,2)   pi-air  interaction length (g cm-2)
 C-----------------------------------------------------------------------
       IMPLICIT DOUBLE PRECISION (A-H,O-Z)
       IMPLICIT INTEGER(I-N)
-      INTEGER IMOD
-      COMMON /S_STAR/ IMOD
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       SAVE
 
       WRITE(*,100)
  100  FORMAT(' ','====================================================',
-     *     /,' ','|                                                  |',
-     *     /,' ','|                 S I B Y L L  2.3e-*              |',
      *     /,' ','|                                                  |')
-      if(IMOD.ne.0)then
-      WRITE(*,110)
- 110  FORMAT(' ','|           ==> MUON ENHANCED VERSION <==          |',
+      if(IMOD.gt.0.and.IXSMOD.ne.0)then
+      WRITE(*,101)
+ 101  FORMAT(' ','|                 S I B Y L L  2.3e-**             |',
+     *     /,' ','|                                                  |',
+     *     /,' ','|       ==> MUON & XMAX ENHANCED VERSION <==       |',
+     *     /,' ','|                                                  |',      
+     *     /,' ','|  ad-hoc increase of muons by replacing pairs of  |',
+     *     /,' ','|  pions with baryons or rho0.                     |',
+     *     /,' ','|  + ad-hoc change of cross section                |',
+     *     /,' ','|                                                  |')
+      elseif(IMOD.gt.0.and.IXSMOD.eq.0)then
+      WRITE(*,102)
+ 102  FORMAT(' ','|                 S I B Y L L  2.3e-*              |',
+     *     /,' ','|                                                  |',
+     *     /,' ','|            ==> MUON ENHANCED VERSION <==         |',
      *     /,' ','|                                                  |',      
      *     /,' ','|  ad-hoc increase of muons by replacing pairs of  |',
      *     /,' ','|  pions with baryons,rho0 or kaons !              |',
      *     /,' ','|                                                  |')
+      else
+      WRITE(*,103)
+ 103  FORMAT(' ','|                 S I B Y L L  2.3e                |',
+     *     /,' ','|                                                  |')         
       endif
       WRITE(*,120)
  120  FORMAT(' ','|         HADRONIC INTERACTION MONTE CARLO         |',
@@ -565,9 +597,12 @@ c     minijet charm rate
 C=======================================================================      
       SUBROUTINE SIBYLL_STAR_INI
       IMPLICIT NONE
-      INTEGER IMOD
-      COMMON /S_STAR/ IMOD
-      IF(IMOD.eq.0)THEN
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
+C**anfe IMOD = -1 is plain 2.3e: IPAR(94) stays 0
+      IF(IMOD.eq.-1)THEN
+         RETURN
+      ELSEIF(IMOD.eq.0)THEN
          CALL STD_INI
       ELSEIF(IMOD.EQ.1)THEN
          CALL VECTOR_INI
@@ -575,12 +610,14 @@ C=======================================================================
          CALL BARYON_INI
       ELSEIF(IMOD.eq.3)THEN
          CALL STRANGE_INI
-      ELSEIF(IMOD.eq.4)THEN
+      ELSEIF(IMOD.eq.4.or.IMOD.eq.7)THEN
          CALL VECTOR_BARYON_INI
       ELSEIF(IMOD.EQ.5)THEN
          CALL VECTORMIX_INI
       ELSEIF(IMOD.eq.6)THEN
-         CALL BARYONMIX_INI         
+         CALL BARYONMIX_INI
+      ELSEIF(IMOD.eq.8)THEN
+         CALL VECTOR_BARYON_2_INI                  
       ELSE
          WRITE(*,*) 'SIBYLL STAR. Wrong initialization!'
          STOP
@@ -783,6 +820,48 @@ c     which projectiles (0:all, 1: mesons only)
       WRITE(*,*),'===================================================='
 
       END
+
+C=======================================================================
+      
+      SUBROUTINE VECTOR_BARYON_2_INI
+
+      IMPLICIT DOUBLE PRECISION (A-H,O-Z)
+      IMPLICIT INTEGER(I-N)
+      INTEGER NIPAR_max,NPAR_max
+      PARAMETER (NPAR_max=200,NIPAR_max=100)
+      DOUBLE PRECISION PAR
+      INTEGER IPAR
+      COMMON /S_CFLAFR/ PAR(NPAR_max), IPAR(NIPAR_max)
+c     muon extension via vector (rho0) & baryon enhancement
+c     
+c     enhancement model (1: vector, 2: strangeness, 3: baryons)
+      IPAR(94) = 4
+c     exchange rate
+      PAR(75) = 0.6
+c     power of xf weight (0: no weighting (all weight=1), 1: weight = xf)
+      PAR(159) = 0.4            
+c     energy threshold (GeV center-of-mass)
+      PAR(160) = 5.      
+c     energy dependence (0:none, 1: logarithmic)
+      IPAR(96) = 1
+c     which projectiles (0:all, 1: mesons only)
+      IPAR(97) = 1
+
+c     baryon part
+c     exchange rate
+      PAR(161) = 0.5
+c     power of xf weight (0: no weighting (all weight=1), 1: weight = xf)
+      PAR(163) = 0.7            
+c     energy threshold (GeV center-of-mass)
+      PAR(162) = 5.      
+c     which projectiles (0:all, 1: mesons only)
+      IPAR(98) = 0      
+
+      WRITE(*,*),'===================================================='
+      WRITE(*,*),'=  RHO0 & BARYON ENHANCEMENT 3                     ='
+      WRITE(*,*),'===================================================='
+
+      END
       
 C=======================================================================
 
@@ -852,7 +931,7 @@ C=======================================================================
       COMMON /XSCTN_FIT/ PARS( 50 , 2 )
       DOUBLE PRECISION STR_mass_val, STR_mass_val_hyp, STR_mass_sea
       COMMON /S_CUTOFF/ STR_mass_val, STR_mass_val_hyp, STR_mass_sea
-      COMMON /S_STAR/ IMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       SAVE
       DATA (PARS(K,1),K=    1,NPARFIT) /
      &3.9223D+01,4.2055D+01,5.0913D-02,-4.0000D-01,2.0000D-01,
@@ -866,7 +945,16 @@ C=======================================================================
      &2.0000D+00,2.9191D+00,2.5000D-01,5.4000D-01,1.0000D+00,
      &-8.8000D-01,5.4000D-01,5.4895D-01,9.0000D-01,5.4000D-01,
      &6.5000D-02,9.0000D-01/
-      DATA IMOD /4/
+      DATA IMOD /8/
+      DATA IXSMOD /5/
+
+c     sibyll-2star
+c     modify cross section
+      if(IXSMOD.eq.1.or.IXSMOD.eq.5)then
+c     change width of hard profile
+         pars(15,1) = 1.1D0
+         pars(15,2) = 1.1D0
+      endif
 c     
 c     adjusted central particle production
 c     23rc5.4frgB1 aka retune5 aka Sibyll 2.3.5
@@ -1631,12 +1719,13 @@ C                  3 : double-diff
 
       CHARACTER*7 CTGT(0:20)
       CHARACTER CODE*18
-      CHARACTER*18 NAMDIF(0:3)
+      CHARACTER*18 NAMDIF(0:4)
       CHARACTER*18 NAMRMNT(0:3)
       SAVE
       DATA CTGT /'Air    ','Proton ',19*'Nucleus'/
       DATA NAMDIF /'Non-diff. event   ',
-     &  'Beam diffraction  ','Target diffraction','Double diffraction'/
+     &  'Beam diffraction  ','Target diffraction',
+     &  'Double diffraction','Coherent diffr.   '/
       DATA NAMRMNT /'No resolvd remnant',
      &  'Beam remnant     ','Target remnant    ','Double remnant    '/
 
@@ -2706,7 +2795,7 @@ c     add diffractive system to parton stack
       ENDIF
 
 C...Single diffraction
-      IF (JDIF1.EQ. 1)  THEN
+      IF (JDIF1.EQ. 1 .OR. JDIF1.EQ. 4)  THEN
          K = MAX(1,2-IBAR(LA))
          IF(Irec.eq.1) K = KK(LA)
          EM  = AM(13)
@@ -4711,6 +4800,10 @@ c     K = 2 , pion
       XMUH2   = XI(16)
       XNUHPI2 = XI(17)
 
+C...  calculate convolved hadron profiles.
+C     stored in tables ABR,ABP,ABH in COMMON S_CHDCNV
+C     the convolved profiles are implemented in A_pp and A_pip
+C     parameters MU and NU for soft and hard are in COMMON PROFILE
       CALL HAD_CONV(IABS(JINT))
 
       PTCUT = XI(10)+XI(21)*dEXP(XI(22)*DSQRT(2.D0*dLOG(ECM)))
@@ -4720,6 +4813,7 @@ c     K = 2 , pion
 
       S = ECM**2
 
+C...  replace the soft profiles with Gaussian parameterisations
       BREG =  ABS(XI(18)) + XI(19)*dLOG(S)
       BPOM =  ABS(XI(12)) + XI(13)*dLOG(S)
       IK = ABS(JINT)
@@ -5892,10 +5986,13 @@ C.                  (0 : non-diffractive interaction)
 C.                  (1 : forward diffraction)
 C.                  (2 : backward diffraction)
 C.                  (3 : double diffraction)
+C.                  (4 : coherent beam diffraction, 2.3e only)
 C.
 C-----------------------------------------------------------------------
       IMPLICIT NONE
 
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       INTEGER NCALL, NDEBUG, LUN
       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
 c     external type declarations
@@ -5950,6 +6047,8 @@ C     2channel low-mass (coherent) diffraction?
             IF(S_RNDM(L).LT.SIGbdif/SIGprod)THEN
                NW = 1
                JDIF(1) = 1
+C**anfe 2.3e has its own code for coherent beam diffraction
+               IF(IMOD.eq.-1) JDIF(1) = 4
                RETURN
             ENDIF
          ENDIF
@@ -9324,6 +9423,8 @@ C     routine to produce massive excitations of beam and/or target \FR'14
 C-----------------------------------------------------------------------
       IMPLICIT NONE
 
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       INTEGER NCALL, NDEBUG, LUN
       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
       DOUBLE PRECISION AM,AM2
@@ -9425,12 +9526,17 @@ c     DOUBLE PRECISION XDUMMY
       INTEGER   IFLB1,IFLB2,IFLT1,IFLT2,L0,IDHAD,ISTH,IBMST,ITGST
       INTEGER   IFL1,IFL2,IMRG,IMST,IMST1,IMRGBAR,ICST2,LBD
       INTEGER   IMST11,IMST2,IMST21,ISTH1,ISTH2,IAFL1,IAFL2!,IMST22
+      INTEGER   MPT
 
       SAVE
       DATA LL /5*0,7*2,2*1,12*0,2,6*0,6*1,19*0,2,2,10*0,
      &     2,2,0,2,2,11*0,1,1,1,9*0,1/     
 
       
+C**anfe mass transfer to the string: remnant pt in 2.3e, no pt in * and **
+      MPT = 3
+      IF(IMOD.eq.-1) MPT = 1
+
 c     default return point, beam and target sampling
 c      IREJ = 1
 
@@ -10077,7 +10183,7 @@ c     cm energy
          ECM = PTT(5)
          XM1 = AM(IABS(L0))
          XM2 = P2(5)
-         CALL TRANSFONSHELL(ECM,XM1,XM2,1.D0,3,P1N,P2N,LBD)
+         CALL TRANSFONSHELL(ECM,XM1,XM2,1.D0,MPT,P1N,P2N,LBD)
          IF(LBD.eq.1) THEN
             IF(NDEBUG.gt.2)
      &           WRITE(LUN,*)' EXCT_RMNT: mass transfer failed!'
@@ -10186,7 +10292,7 @@ c     cm energy
             write(lun,*)' EXCT_RMNT: total :',(PTT(i),i=1,5)
          ENDIF
 
-         CALL TRANSFONSHELL(ecm,xm1,xm2,1.D0,3,P1n,P2n,LBD)
+         CALL TRANSFONSHELL(ecm,xm1,xm2,1.D0,MPT,P1n,P2n,LBD)
          IF(LBD.eq.1) THEN
             IF(NDEBUG.gt.2)
      &           WRITE(LUN,*)' EXCT_RMNT: mass transfer failed!'
@@ -11473,7 +11579,7 @@ C-----------------------------------------------------------------------
 
       DIMENSION Pjet(0:NS_max,0:NH_max)
       DIMENSION SIG_df(3),SIG_df2(3,2),SIGDIF(3),SIGDIF_pi(3),
-     &          PS_tab(61),PH_tab(61),PT_tab(61)
+     &          SIGDIF_p(3),PS_tab(61),PH_tab(61),PT_tab(61)
 
 C--------------------------------------------------------------------
 C     SIBYLL utility common blocks containing constants       \FR'14
@@ -11487,6 +11593,8 @@ C--------------------------------------------------------------------
       DOUBLE PRECISION FACN
       DIMENSION FACN(3:10)
       COMMON /SIB_FAC/ FACN
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       SAVE
 
 C...spacing in energy for table of cross sections.
@@ -11496,6 +11604,36 @@ C...spacing in energy for table of cross sections.
       ASQSMAX = 7.D0
       DASQS = (ASQSMAX-ASQSMIN)/DBLE(NSQS-1)
 
+      IF(IXSMOD.ne.0)then
+      WRITE(LUN,*) 'using mod. cross section..'
+      if(IXSMOD.eq.1) then
+      WRITE(*,*),'===================================================='
+      WRITE(*,*),'=  XS mod: hard-profile                            ='
+      WRITE(*,*),'===================================================='
+
+      elseif(IXSMOD.eq.2) then
+      WRITE(*,*),'===================================================='
+      WRITE(*,*),'=  XS mod: pion cross section from PDG param.      ='
+      WRITE(*,*),'===================================================='
+
+      elseif(IXSMOD.eq.3) then
+      WRITE(*,*),'===================================================='
+      WRITE(*,*),'=  XS mod: all cross sections from PDG param.      ='
+      WRITE(*,*),'===================================================='
+
+      elseif(IXSMOD.eq.4) then
+      WRITE(*,*),'===================================================='
+      WRITE(*,*),'=  XS mod: rescale pi and k cross section from pp  ='
+      WRITE(*,*),'===================================================='
+
+      elseif(IXSMOD.eq.5) then
+      WRITE(*,*),'===================================================='
+      WRITE(*,*),'=  XS mod: rescale pi/k xsctn from pp, refit pp    ='
+      WRITE(*,*),'===================================================='
+      
+      endif
+      endif
+      
 C...initialization of proton and pion tables
       
       IF(LUN.ne.6) WRITE(6,*)' Calculating cross section tables...'
@@ -11519,17 +11657,62 @@ C...initialization of proton and pion tables
 C...low-energy interpolation with data-parametrizations
            CALL SIB_HADCSL(JINT,SQS,
      &                     SIGTOT,SIGEL,SIGINEL,SIGDIF,SLOPE,RHO)
-           if(SQS.le.100.D0) then
-             SIG_TOT  = SIGTOT
-             SIG_inel = SIGINEL
-             B_EL     = SLOPE
-           else if(SQS.le.1000.D0) then
-             Xi = dlog(SQS/100.D0)/2.30258509299405D0
-             SIG_TOT  = Xi*SIG_TOT+(1.D0-Xi)*SIGTOT
-             SIG_inel = Xi*SIG_inel+(1.D0-Xi)*SIGINEL
-             B_EL     = Xi*B_EL+(1.D0-Xi)*SLOPE
-           endif
 
+C...  sibyll 2star
+c     ad-hoc modification of cross section
+           IF(IXSMOD.eq.2)THEN
+c     switch to parameterisation for pions for all energies
+c     for protons do as before              
+              IF(JINT.eq.2)then
+                 SIG_TOT  = SIGTOT
+                 SIG_inel = SIGINEL
+                 B_EL     = SLOPE
+                 goto 111       ! skip transition
+              ENDIF
+           ELSEIF(IXSMOD.eq.3)THEN
+c     always use PDG parameterisation for cross section
+              SIG_TOT  = SIGTOT
+              SIG_inel = SIGINEL
+              B_EL     = SLOPE
+              goto 111          ! skip transition
+           ELSEIF(IXSMOD.eq.4.or.IXSMOD.eq.5)THEN
+c     pion cross section is fixed ratio of proton cross section
+
+              IF(kk.eq.2)then
+c     set pion cross section to pp values
+                 SIG_TOT = SSIG_TOT(J,1)
+                 SIG_INEL = SSIG(j,1)
+                 SIG_df(1) = SSIG_SD1(J,1)
+                 SIG_df(2) = SSIG_SD2(J,1)
+                 SIG_df(3) = SSIG_DD(J,1)
+                 B_el = SSIG_B(J,1)
+                 PTmin = PT_tab(J)
+                 PS = PS_tab(J)
+                 PH = PH_tab(J)
+c     get p-p parameterisation, pi-p values are still stored
+                 CALL SIB_HADCSL(1,SQS,
+     &             SIGTOT_p,SIGEL_p,SIGINEL_p,SIGDIF_p,SLOPE_p,RHO_p)
+c     rescale pp cross section using PDG pi/p ratio
+                 SIG_el    = (SIGEL/SIGEL_p)*(SIG_TOT-SIG_inel)
+                 SIG_TOT   = (SIGTOT/SIGTOT_p)*SIG_TOT
+                 SIG_inel  = SIG_TOT-SIG_el
+                 SIG_df(3) = (SIGDIF(3)/SIGDIF_p(3))*SIG_df(3)
+              endif
+           ENDIF
+           
+c     smooth transition to Sibyll cross section
+           if(SQS.le.100.D0) then
+              SIG_TOT  = SIGTOT
+              SIG_inel = SIGINEL
+              B_EL     = SLOPE
+           else if(SQS.le.1000.D0) then
+              Xi = dlog(SQS/100.D0)/2.30258509299405D0
+              SIG_TOT  = Xi*SIG_TOT+(1.D0-Xi)*SIGTOT
+              SIG_inel = Xi*SIG_inel+(1.D0-Xi)*SIGINEL
+              B_EL     = Xi*B_EL+(1.D0-Xi)*SLOPE
+           endif
+ 111       continue
+           
            SSIG_TOT(J,KK) = SIG_TOT
            SSIG(J,KK)     = SIG_inel
            SSIG_SD1(J,KK) = SIGDIF(1)
@@ -11571,6 +11754,7 @@ C...low-energy interpolation with data-parametrizations
          ENDDO
       ENDDO
 
+      
 C...initialization of kaon tables
 
       JINT = 3

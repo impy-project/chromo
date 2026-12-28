@@ -167,6 +167,7 @@ def test_number_2():
         ("sibyll-2.3d", im.Sibyll23d),
         ("sibyll-2.3e", im.Sibyll23e),
         ("sibyll-2.3e-original", im.Sibyll23eOriginal),
+        ("sibyll-2.3e2Star", im.Sibyll23e2Star),
         ("sibyll-2.3eStar-mix", im.Sibyll23eStarMixed),
         ("sib21", im.Sibyll21),
         ("sibyll-2.3c", im.Sibyll23c),
@@ -207,7 +208,7 @@ def test_model_3():
         stderr=(
             "Error: model=sib is ambiguous, matches (SIBYLL-2.1, "
             "SIBYLL-2.3c, SIBYLL-2.3d, SIBYLL-2.3dStar-mix, "
-            "SIBYLL-2.3e-chromo, SIBYLL-2.3e-original, "
+            "SIBYLL-2.3e-chromo, SIBYLL-2.3e2Star-chromo, SIBYLL-2.3e-original, "
             "SIBYLL-2.3eStar-mix-chromo, SIBYLL-2.3eStar-mix-original)"
         ),
     )
