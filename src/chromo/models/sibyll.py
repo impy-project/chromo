@@ -228,8 +228,11 @@ class SIBYLLRun(MCRun):
         self._lib.s_debug.lun = lun
         self._lib.s_debug.ndebug = chromo.debug_level
 
-        if hasattr(self, "_sstar_param"):
-            self._lib.s_star.imod = self._sstar_param
+        star = getattr(self._lib, "s_star", None)
+        if star is not None:
+            star.imod = self._sstar_param
+            if hasattr(star, "ixsmod"):
+                star.ixsmod = self._xsmod_param
 
         self._lib.sibini()
         self._lib.pdg_ini()
@@ -481,6 +484,9 @@ class Sibyll23e(Sibyll23c):
 
     _version = "2.3e-chromo"
     _library_name = "_sib23e"
+    # switches of the source shared by 2.3e, * and **
+    _sstar_param = -1  # -1: plain 2.3e, 0-6: variants of *, 8: **
+    _xsmod_param = 0  # 0: cross sections of 2.3e, 5: **
 
 
 class Sibyll23eOriginal(Sibyll23e):
@@ -589,4 +595,20 @@ class Sibyll23eStarStrangeOriginal(Sibyll23eStarStrange):
 
 class Sibyll23eStarMixedOriginal(Sibyll23eStarMixed):
     _version = "2.3eStar-mix-original"
+    _library_name = "_sib23e_star_original"
+
+
+class Sibyll23e2Star(Sibyll23e):
+    """SIBYLL**: retuned rho0 and baryon enhancement with modified cross sections."""
+
+    _version = "2.3e2Star-chromo"
+    _library_name = "_sib23e_2star"
+    _sstar_param = 8
+    _xsmod_param = 5
+
+
+class Sibyll23e2StarOriginal(Sibyll23e2Star):
+    """SIBYLL** as released, in the same library as the original SIBYLL*."""
+
+    _version = "2.3e2Star-original"
     _library_name = "_sib23e_star_original"

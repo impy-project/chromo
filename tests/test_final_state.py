@@ -39,6 +39,7 @@ def run_model(Model, kin, number=1000):
 def test_generator(Model):
     if Model in [
         im.Sibyll23dStarMixed,
+        im.Sibyll23e2Star,
         im.Sibyll23eStarMixed,
         im.Sibyll23eStarMixedOriginal,
     ]:

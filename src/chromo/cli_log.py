@@ -209,6 +209,7 @@ def get_sibyll_settings(model, log_level="normal"):
 
         if model_type in (
             models.Sibyll23dStarMixed,
+            models.Sibyll23e2Star,
             models.Sibyll23eStarMixed,
             models.Sibyll23eStarMixedOriginal,
         ):
@@ -218,6 +219,7 @@ def get_sibyll_settings(model, log_level="normal"):
                 2: "baryon enhancement",
                 3: "strange enhancement",
                 4: "mixed enhancement",
+                8: "rho & baryon enhancement, 2star retune",
             }
             imod = int(model._lib.s_star.imod)
             imod_desc = imod_labels.get(imod, "unknown")
@@ -395,6 +397,7 @@ def get_model_settings(model, log_level="normal"):
         models.Sibyll23d,
         models.Sibyll23dStarMixed,
         models.Sibyll23e,
+        models.Sibyll23e2Star,
         models.Sibyll23eOriginal,
         models.Sibyll23eStarMixed,
         models.Sibyll23eStarMixedOriginal,

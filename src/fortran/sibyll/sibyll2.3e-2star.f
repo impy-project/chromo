@@ -32,6 +32,7 @@ C     values are:
 C
 C     IMOD:
 C      
+C    -1    : Sibyll 2.3e, external decays (chromo; use with IXSMOD = 0)
 C     0    : no enhancement (but internal decays so this is only approx. equal to sib2.3e)
 C     1    : rho-meson enhancement
 C     2    : baryon pair enhancement
@@ -135,6 +136,9 @@ c     external type declarations
 
 c     COMMONs
 
+C**anfe adding S_STAR common here to wrap it in f2py
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       INTEGER NCALL, NDEBUG, LUN
       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
       INTEGER LDIFF
@@ -514,7 +518,7 @@ C-----------------------------------------------------------------------
       WRITE(*,100)
  100  FORMAT(' ','====================================================',
      *     /,' ','|                                                  |')
-      if(IMOD.ne.0.and.IXSMOD.ne.0)then
+      if(IMOD.gt.0.and.IXSMOD.ne.0)then
       WRITE(*,101)
  101  FORMAT(' ','|                 S I B Y L L  2.3e-**             |',
      *     /,' ','|                                                  |',
@@ -524,7 +528,7 @@ C-----------------------------------------------------------------------
      *     /,' ','|  pions with baryons or rho0.                     |',
      *     /,' ','|  + ad-hoc change of cross section                |',
      *     /,' ','|                                                  |')
-      elseif(IMOD.ne.0.and.IXSMOD.eq.0)then
+      elseif(IMOD.gt.0.and.IXSMOD.eq.0)then
       WRITE(*,102)
  102  FORMAT(' ','|                 S I B Y L L  2.3e-*              |',
      *     /,' ','|                                                  |',
@@ -595,7 +599,10 @@ C=======================================================================
       IMPLICIT NONE
       INTEGER IMOD, IXSMOD
       COMMON /S_STAR/ IMOD, IXSMOD
-      IF(IMOD.eq.0)THEN
+C**anfe IMOD = -1 is plain 2.3e: IPAR(94) stays 0
+      IF(IMOD.eq.-1)THEN
+         RETURN
+      ELSEIF(IMOD.eq.0)THEN
          CALL STD_INI
       ELSEIF(IMOD.EQ.1)THEN
          CALL VECTOR_INI
@@ -1712,12 +1719,13 @@ C                  3 : double-diff
 
       CHARACTER*7 CTGT(0:20)
       CHARACTER CODE*18
-      CHARACTER*18 NAMDIF(0:3)
+      CHARACTER*18 NAMDIF(0:4)
       CHARACTER*18 NAMRMNT(0:3)
       SAVE
       DATA CTGT /'Air    ','Proton ',19*'Nucleus'/
       DATA NAMDIF /'Non-diff. event   ',
-     &  'Beam diffraction  ','Target diffraction','Double diffraction'/
+     &  'Beam diffraction  ','Target diffraction',
+     &  'Double diffraction','Coherent diffr.   '/
       DATA NAMRMNT /'No resolvd remnant',
      &  'Beam remnant     ','Target remnant    ','Double remnant    '/
 
@@ -2787,7 +2795,7 @@ c     add diffractive system to parton stack
       ENDIF
 
 C...Single diffraction
-      IF (JDIF1.EQ. 1)  THEN
+      IF (JDIF1.EQ. 1 .OR. JDIF1.EQ. 4)  THEN
          K = MAX(1,2-IBAR(LA))
          IF(Irec.eq.1) K = KK(LA)
          EM  = AM(13)
@@ -5978,10 +5986,13 @@ C.                  (0 : non-diffractive interaction)
 C.                  (1 : forward diffraction)
 C.                  (2 : backward diffraction)
 C.                  (3 : double diffraction)
+C.                  (4 : coherent beam diffraction, 2.3e only)
 C.
 C-----------------------------------------------------------------------
       IMPLICIT NONE
 
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       INTEGER NCALL, NDEBUG, LUN
       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
 c     external type declarations
@@ -6036,6 +6047,8 @@ C     2channel low-mass (coherent) diffraction?
             IF(S_RNDM(L).LT.SIGbdif/SIGprod)THEN
                NW = 1
                JDIF(1) = 1
+C**anfe 2.3e has its own code for coherent beam diffraction
+               IF(IMOD.eq.-1) JDIF(1) = 4
                RETURN
             ENDIF
          ENDIF
@@ -9410,6 +9423,8 @@ C     routine to produce massive excitations of beam and/or target \FR'14
 C-----------------------------------------------------------------------
       IMPLICIT NONE
 
+      INTEGER IMOD, IXSMOD
+      COMMON /S_STAR/ IMOD, IXSMOD
       INTEGER NCALL, NDEBUG, LUN
       COMMON /S_DEBUG/ NCALL, NDEBUG, LUN
       DOUBLE PRECISION AM,AM2
@@ -9511,12 +9526,17 @@ c     DOUBLE PRECISION XDUMMY
       INTEGER   IFLB1,IFLB2,IFLT1,IFLT2,L0,IDHAD,ISTH,IBMST,ITGST
       INTEGER   IFL1,IFL2,IMRG,IMST,IMST1,IMRGBAR,ICST2,LBD
       INTEGER   IMST11,IMST2,IMST21,ISTH1,ISTH2,IAFL1,IAFL2!,IMST22
+      INTEGER   MPT
 
       SAVE
       DATA LL /5*0,7*2,2*1,12*0,2,6*0,6*1,19*0,2,2,10*0,
      &     2,2,0,2,2,11*0,1,1,1,9*0,1/     
 
       
+C**anfe mass transfer to the string: remnant pt in 2.3e, no pt in * and **
+      MPT = 3
+      IF(IMOD.eq.-1) MPT = 1
+
 c     default return point, beam and target sampling
 c      IREJ = 1
 
@@ -10163,7 +10183,7 @@ c     cm energy
          ECM = PTT(5)
          XM1 = AM(IABS(L0))
          XM2 = P2(5)
-         CALL TRANSFONSHELL(ECM,XM1,XM2,1.D0,3,P1N,P2N,LBD)
+         CALL TRANSFONSHELL(ECM,XM1,XM2,1.D0,MPT,P1N,P2N,LBD)
          IF(LBD.eq.1) THEN
             IF(NDEBUG.gt.2)
      &           WRITE(LUN,*)' EXCT_RMNT: mass transfer failed!'
@@ -10272,7 +10292,7 @@ c     cm energy
             write(lun,*)' EXCT_RMNT: total :',(PTT(i),i=1,5)
          ENDIF
 
-         CALL TRANSFONSHELL(ecm,xm1,xm2,1.D0,3,P1n,P2n,LBD)
+         CALL TRANSFONSHELL(ecm,xm1,xm2,1.D0,MPT,P1n,P2n,LBD)
          IF(LBD.eq.1) THEN
             IF(NDEBUG.gt.2)
      &           WRITE(LUN,*)' EXCT_RMNT: mass transfer failed!'
