@@ -22,6 +22,11 @@ jobs:
       - uses: pre-commit/action@v3.0.1
 
   prepare-cache:
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      private_arm: ${{ steps.arm.outputs.accepted }}
     if: contains(github.event.pull_request.labels.*.name, 'skip CI') == false
     runs-on: ubuntu-latest
     steps:
@@ -49,6 +54,34 @@ jobs:
         with:
           path: ~/.cache/chromo
           key: chromo-cache-v2
+      # Only this account's own same-repository PRs can offer work. The
+      # private agent independently validates the run, actor, PR and head.
+      - name: Request private ARM64
+        id: arm
+        if: >-
+          github.repository == 'impy-project/chromo' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.id == 9992002 &&
+          github.actor_id == '9992002' && github.triggering_actor == 'afedynitch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ticket="Accepted $GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          for _ in {1..15}; do
+            if timeout 8 gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -e --arg ticket "$ticket" 'any(.[]; .creator.id == 9992002 and
+                .context == "Chromo ARM64 / private" and .description == $ticket and .state == "pending")' > /dev/null
+            then
+              echo "accepted=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "No acknowledgement. Keeping both GitHub-hosted ARM jobs."
+      - name: Confirm private ARM64
+        if: steps.arm.outputs.accepted == 'true'
+        run: echo "ARM64 results will appear as a commit status on the PR." >> "$GITHUB_STEP_SUMMARY"
 
   test:
     if: contains(github.event.pull_request.labels.*.name, 'skip CI') == false
@@ -57,14 +90,12 @@ jobs:
     timeout-minutes: 240
     strategy:
       matrix:
-        include:
-          # Python version number must be string, otherwise 3.10 becomes 3.1
-          - os: macos-latest
-            python-version: "3.12"
-          - os: ubuntu-latest
-            python-version: "3.13"
-          - os: ubuntu-24.04-arm
-            python-version: "3.13"
+        include: >-
+          ${{ fromJSON(needs.prepare-cache.outputs.private_arm == 'true'
+            && '[{"os":"ubuntu-latest","python-version":"3.13"}]'
+            || '[{"os":"macos-latest","python-version":"3.12"},
+                 {"os":"ubuntu-latest","python-version":"3.13"},
+                 {"os":"ubuntu-24.04-arm","python-version":"3.13"}]') }}
       fail-fast: false
     steps:
       - name: Restore chromo data cache
@@ -119,7 +150,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: >-
+          ${{ fromJSON(needs.prepare-cache.outputs.private_arm == 'true'
+            && '["ubuntu-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-latest"]') }}
     steps:
       - name: Restore chromo data cache
         uses: actions/cache@v5
