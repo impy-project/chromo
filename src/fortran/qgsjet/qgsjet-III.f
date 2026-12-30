@@ -231,7 +231,7 @@ c-----------------------------------------------------------------------------
 c common initialization procedure
 c-----------------------------------------------------------------------------
       implicit double precision (a-h,o-z)
-      CHARACTER DATDIR*(132)
+      CHARACTER DATDIR*(256)
       real qggamfun
       integer debug
       character *7 ty

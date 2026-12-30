@@ -1,4 +1,8 @@
 import importlib
+import os
+import socket
+import subprocess
+import sys
 import threading
 import time
 import zipfile
@@ -157,6 +161,42 @@ def test_cached_data_dir_uses_lock(tmp_path, monkeypatch):
     assert len(results) == 2
     assert len(set(results)) == 1
     assert len(extract_calls) == 1
+
+
+def test_cached_data_dir_skips_lock_when_complete(tmp_path, monkeypatch):
+    fake_pkg = tmp_path / "chromo"
+    data = fake_pkg / "iamdata" / "TestModel"
+    data.mkdir(parents=True)
+    (data / "TestModel_v001").touch()
+    (fake_pkg / "iamdata" / ".TestModel.lock").touch()
+    monkeypatch.setattr(util, "__file__", str(fake_pkg / "util.py"))
+    url = "https://example.invalid/TestModel_v001.zip"
+    assert util._cached_data_dir(url) == f"{data}/"
+
+
+@pytest.mark.parametrize("same_host", [True, False])
+def test_cache_lock_of_dead_process(tmp_path, same_host):
+    host = socket.gethostname() if same_host else "other-node"
+    dead = subprocess.Popen([sys.executable, "-c", ""])
+    dead.wait()
+    lock = tmp_path / "lock"
+    lock.write_text(f"{dead.pid} {host}")
+    if same_host:
+        with util._cache_lock(lock, timeout=1):
+            assert lock.read_text() == f"{os.getpid()} {host}"
+        assert not lock.exists()
+    else:
+        with pytest.raises(OSError, match="other-node"):
+            with util._cache_lock(lock, timeout=0.3):
+                pass
+        assert lock.exists()
+
+
+def test_fortran_chars():
+    ref = np.zeros((), dtype="S8")
+    assert util.fortran_chars(ref, "abc") == "abc     "
+    with pytest.raises(ValueError, match="8 characters"):
+        util.fortran_chars(ref, "abcdefghi")
 
 
 def test_find_models_photon_on_nucleus():

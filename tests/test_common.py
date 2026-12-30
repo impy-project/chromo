@@ -43,6 +43,17 @@ def evt():
     )
 
 
+def test_rapidity_in_single_precision(evt):
+    m, pt, y = 0.135, 0.2, np.array([-9.5, 0.3, 9.5])
+    mt = np.hypot(m, pt)
+    evt.m = np.full(3, m, "f4")
+    evt.px = np.full(3, pt, "f4")
+    evt.py = np.zeros(3, "f4")
+    evt.pz = (mt * np.sinh(y)).astype("f4")
+    evt.en = (mt * np.cosh(y)).astype("f4")
+    np.testing.assert_allclose(evt.y, y, rtol=1e-5)
+
+
 def test_cross_section_empty():
     CrossSectionData()
 
