@@ -222,3 +222,29 @@ def test_asymmetric_pA_generic_frame_QGSJetIII():
         fs = event.final_state()
         inv_mass2 = fs.en**2 - fs.px**2 - fs.py**2 - fs.pz**2
         assert_allclose(inv_mass2, fs.m**2, atol=0.01)
+
+
+def _run_with_data_path(Model, path):
+    from unittest.mock import patch
+
+    with patch("chromo.models.qgsjet._cached_data_dir", return_value=path):
+        return len(next(Model(CenterOfMass(100 * GeV, "p", "p"), seed=1)(1)))
+
+
+@pytest.mark.parametrize("Model", (QGSJet01d, QGSJetII03, QGSJetII04, QGSJetIII))
+def test_long_data_path(Model, tmp_path):
+    from pathlib import Path
+
+    from chromo.util import _cached_data_dir
+
+    data = Path(_cached_data_dir(Model._data_url))
+    link = tmp_path / ("x" * (199 - len(str(tmp_path)) - 1))
+    link.symlink_to(data, target_is_directory=True)
+    path = f"{link}/"
+    assert len(path) == 200
+    assert run_in_separate_process(_run_with_data_path, Model, path) > 0
+
+
+def test_too_long_data_path():
+    with pytest.raises(ValueError, match="255 characters"):
+        _run_with_data_path(QGSJetIII, "x" * 256)

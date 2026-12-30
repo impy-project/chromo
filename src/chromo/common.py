@@ -432,8 +432,9 @@ class EventData:
     @property
     def y(self):
         """Return rapidity."""
+        # en - pz loses all digits for forward particles in single precision.
         with np.errstate(divide="ignore", invalid="ignore"):
-            return 0.5 * np.log((self.en + self.pz) / (self.en - self.pz))
+            return np.arcsinh(self.pz / np.sqrt(self.m**2 + self.pt2))
 
     @property
     def xf(self):

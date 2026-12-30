@@ -8,6 +8,7 @@ import math
 import os
 import pkgutil
 import shutil
+import socket
 import sys
 import time
 import urllib.request
@@ -451,6 +452,9 @@ def fortran_chars(array_ref, char_seq):
     info(10, "Setting fortran array with", char_seq)
     len_arr = int(str(array_ref.dtype)[2:])
     len_seq = len(char_seq)
+    if len_seq > len_arr:
+        msg = f"Fortran holds {len_arr} characters, got {len_seq}: {char_seq}"
+        raise ValueError(msg)
     return char_seq + (len_arr - len_seq) * " "
 
 
@@ -578,6 +582,13 @@ def _extract_zip(zip_file_path: Path, destination_dir: Path):
 
 @contextmanager
 def _cache_lock(lock_file: Path, timeout: float = 300.0, poll_interval: float = 0.1):
+    """Hold an exclusive lock file with "<pid> <host>" of its owner.
+
+    A lock left by a dead process is removed only on the host that wrote it,
+    since process ids say nothing about other nodes of a shared file system.
+    """
+    host = socket.gethostname()
+
     def _is_pid_alive(pid: int) -> bool:
         try:
             os.kill(pid, 0)
@@ -589,34 +600,38 @@ def _cache_lock(lock_file: Path, timeout: float = 300.0, poll_interval: float = 
             return True
         return True
 
+    def _read_owner():
+        try:
+            pid, owner_host = lock_file.read_text().split(maxsplit=1)
+            return int(pid), owner_host
+        except (OSError, ValueError):
+            return None
+
     start = time.monotonic()
     fd = None
     while True:
         try:
             fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_RDWR)
-            os.write(fd, str(os.getpid()).encode("ascii"))
+            os.write(fd, f"{os.getpid()} {host}".encode())
             break
         except FileExistsError:
-            try:
-                pid = int(lock_file.read_text(encoding="ascii").strip())
-            except (OSError, ValueError):
-                pid = None
-            if pid is not None and not _is_pid_alive(pid):
+            owner = _read_owner()
+            if (
+                owner is not None
+                and owner[1] == host
+                and not _is_pid_alive(owner[0])
+                and _read_owner() == owner
+            ):
                 try:
-                    current_pid = int(lock_file.read_text(encoding="ascii").strip())
-                except (OSError, ValueError):
-                    current_pid = None
-                if current_pid == pid:
-                    try:
-                        lock_file.unlink()
-                    except OSError:
-                        pass
-                else:
-                    time.sleep(poll_interval)
-                    continue
+                    lock_file.unlink()
+                except OSError:
+                    pass
                 continue
             if time.monotonic() - start > timeout:
-                msg = f"Timeout while waiting for cache lock {lock_file}"
+                msg = (
+                    f"Timeout while waiting for cache lock {lock_file} of {owner}. "
+                    "Delete the file if that process is gone."
+                )
                 raise OSError(msg)
             time.sleep(poll_interval)
     try:
@@ -671,6 +686,10 @@ def _cached_data_dir(url: str) -> str:
     version_file = (
         model_dir / vname_stem
     )  # Expected version file, e.g., iamdata/qgsjet/qgsjet_v002
+
+    # The version file is written last, so complete data need no lock.
+    if version_file.exists():
+        return str(model_dir) + "/"
 
     lock_file = iamdata_dir / f".{model_name}.lock"
     with _cache_lock(lock_file):

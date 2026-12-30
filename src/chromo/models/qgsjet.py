@@ -72,6 +72,10 @@ class QGSJetRun(MCRun):
         # logging
         lun = 6  # stdout
         datdir = _cached_data_dir(self._data_url)
+        # Fortran holds 256 characters and needs a trailing blank.
+        if len(datdir) > 255:
+            msg = f"QGSJet needs a data path of at most 255 characters: {datdir}"
+            raise ValueError(msg)
         self._lib.cqgsini(datdir, lun, chromo.debug_level)
 
         self.kinematics = evt_kin
